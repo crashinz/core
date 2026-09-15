@@ -1,4 +1,4 @@
-import { createColorRushBotController } from "./color-rush-bot-controller.js?v=76c89c69bfdd-cr1";
+import { createCardBotController } from "./color-rush-bot-controller.js?v=d1c32d65552f-cr1";
 import { createBackgammonBotController } from "./backgammon-bot-controller.js?v=65d896c667ff";
 import { createCheckersBotController } from "./checkers-bot-controller.js?v=729241a2b45b";
 import { createChessBotController } from "./chess-bot-controller.js?v=4f211cad590f";
@@ -2275,7 +2275,7 @@ function classifyClassicMotion(previous, current) {
   const before = previous.state || {};
   const after = current.state || {};
   const base = { gameId: context.extensionId, version: Number(current.stateVersion), before, after, startedAt: performance.now() };
-  if (!before.completed && after.completed && (Number(after.winnerUserId || 0) > 0 || (["backgammon-first-party", "color-rush"].includes(context.extensionId) && Number(after.winnerUserId || 0) < 0 && after.bots?.[String(after.winnerUserId)]?.userId === after.winnerUserId))) {
+  if (!before.completed && after.completed && (Number(after.winnerUserId || 0) > 0 || (["backgammon-first-party", "color-rush", "hearts"].includes(context.extensionId) && Number(after.winnerUserId || 0) < 0 && after.bots?.[String(after.winnerUserId)]?.userId === after.winnerUserId))) {
     const latestMove = listLength(after.history) > listLength(before.history) ? latest(after.history) : null;
     const terminalReason = String(after.terminalReason || "").toLowerCase();
     if (context.extensionId === "chess" && terminalReason.includes("checkmate")) return {
@@ -3559,7 +3559,7 @@ function playHeartsTransitionSound(previous, current) {
   }
   const beforeResult = Number(before.lastHandResult?.handNumber || 0);
   const afterResult = Number(after.lastHandResult?.handNumber || 0);
-  if (afterResult > beforeResult && Number(after.lastHandResult?.moonShooterUserId || 0) > 0) playHeartsSound("moon", 180);
+  if (afterResult > beforeResult && Number(after.lastHandResult?.moonShooterUserId || 0) !== 0) playHeartsSound("moon", 180);
 }
 
 function playColorRushSound(name, delayMs = 0) {
@@ -7990,7 +7990,7 @@ function renderHearts() {
   }
   if (state.lastHandResult) {
     const shooter = Number(state.lastHandResult.moonShooterUserId || 0);
-    actions.append(make("p", "hearts-last-hand", shooter > 0 ? `${memberName(shooter)} shot the moon.` : `Hand ${Number(state.lastHandResult.handNumber || 0)} scored.`));
+    actions.append(make("p", "hearts-last-hand", shooter !== 0 ? `${memberName(shooter)} shot the moon.` : `Hand ${Number(state.lastHandResult.handNumber || 0)} scored.`));
   }
   actions.append(renderInBoardHandLayout("hearts", heartsHandLayout));
   table.append(banner, seats, center, viewerHand, actions);
@@ -10338,17 +10338,18 @@ function renderReceivedDrawProposalDialog() {
   requestAnimationFrame(() => accept.focus({ preventScroll:true }));
 }
 
-const colorRushBotController = createColorRushBotController({
+function createServerCardBot(gameId, gameName) { return createCardBotController({
+  gameName,
   snapshot: () => ({
-    enabled: context.extensionId === "color-rush" && gameSurfaceVisible && gameLifecycleAvailable(),
+    enabled: context.extensionId === gameId && gameSurfaceVisible && gameLifecycleAvailable(),
     key: `${session?.publicId}:${session?.stateVersion}:${session?.state?.botTask?.positionKey}`,
     task: session?.state?.botTask,
   }),
-  submit: payload => performAction(payload.action, {engine: payload.engine, positionKey: payload.positionKey}, payload.action === "bot-deal" ? "color-rush-deal" : ""),
+  submit: payload => performAction(payload.action, {engine: payload.engine, positionKey: payload.positionKey}, payload.action === "bot-deal" ? `${gameId}-deal` : ""),
   showStatus: (message, retry) => {
-    let panel = document.getElementById("color-rush-bot-status");
-    if (!panel && context.extensionId === "color-rush") {
-      panel = make("div", "color-rush-bot-status minor"); panel.id = "color-rush-bot-status";
+    let panel = document.getElementById(`${gameId}-bot-status`);
+    if (!panel && context.extensionId === gameId) {
+      panel = make("div", "color-rush-bot-status minor"); panel.id = `${gameId}-bot-status`;
       el("player-status-strip")?.insertAdjacentElement("afterend", panel);
     }
     if (!panel) return;
@@ -10356,13 +10357,15 @@ const colorRushBotController = createColorRushBotController({
     const key = JSON.stringify([message || "", Boolean(retry)]);
     if (panel.dataset.statusKey === key && panel.childNodes.length) return;
     panel.dataset.statusKey = key; panel.replaceChildren();
-    const status = make("span", "", message || "Practice Color Rush bots"); status.setAttribute("role", "status"); panel.append(status);
+    const status = make("span", "", message || `Practice ${gameName} bots`); status.setAttribute("role", "status"); panel.append(status);
     if (retry) { const button = make("button", "btn", "Retry bot"); button.type = "button"; button.addEventListener("click", retry); panel.append(button); }
   },
-});
-window.addEventListener("pagehide", () => colorRushBotController.stop());
-const colorRushBotTimer = setInterval(() => { if (context.extensionId === "color-rush") colorRushBotController.sync(); }, 250);
-window.addEventListener("pagehide", () => clearInterval(colorRushBotTimer));
+}); }
+const colorRushBotController = createServerCardBot("color-rush", "Color Rush");
+const heartsBotController = createServerCardBot("hearts", "Hearts");
+window.addEventListener("pagehide", () => { colorRushBotController.stop(); heartsBotController.stop(); });
+const cardBotTimer = setInterval(() => { if (context.extensionId === "color-rush") colorRushBotController.sync(); if (context.extensionId === "hearts") heartsBotController.sync(); }, 250);
+window.addEventListener("pagehide", () => clearInterval(cardBotTimer));
 
 const chessBotController = createChessBotController({
   snapshot: () => ({
@@ -10539,6 +10542,7 @@ function render() {
   scheduleHeartsAutomaticAction();
   scheduleColorRushAutomaticAction();
   colorRushBotController.sync();
+  heartsBotController.sync();
   chessBotController.sync();
   checkersBotController.sync();
   backgammonBotController.sync();
