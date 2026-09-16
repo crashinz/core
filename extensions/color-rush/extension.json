@@ -168,6 +168,7 @@
     "includes/color_rush_bot_support.php",
     "games/color-rush-bot-controller.js",
     "games/classic-game-audio.js",
-    "games/game-view-storage.js"
+    "games/game-view-storage.js",
+    "games/bot-pacing.js"
   ]
 }
