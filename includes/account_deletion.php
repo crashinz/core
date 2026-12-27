@@ -620,6 +620,12 @@ function account_deletion_execute(
         if ($opaqueIdentity === '') {
             throw new AccountDeletionException('The account identity is unavailable.', 'ACCOUNT_DELETION_IDENTITY_UNAVAILABLE', 500);
         }
+        $profileLookup = $pdo->prepare('SELECT public_profile_id FROM member_profiles WHERE user_id=?');
+        $profileLookup->execute([$userId]);
+        if ($publicId = $profileLookup->fetchColumn()) {
+            $pdo->prepare('DELETE FROM app_settings WHERE setting_key=? OR setting_key LIKE ? OR setting_key LIKE ?')
+                ->execute(['core_chat.status.'.$publicId,'core_chat.fav.'.$publicId.'.%', 'core_chat.game.%.'.$publicId]);
+        }
         member_profiles_record_deleted_username_use($pdo, $userId);
         $personalGestures = [];
         if (account_deletion_table_exists($pdo, 'gestures')) {

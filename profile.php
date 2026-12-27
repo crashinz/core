@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/base.php';
 
+require_once __DIR__ . '/includes/chat_extras.php';
 $viewer = require_user();
 $pdo = db();
 $branding = private_site_branding_projection($pdo, 'other');
@@ -74,6 +75,7 @@ $fields = is_array($profile) ? [
         </div>
         <div>
           <h2 id="member-profile-page-title"><?= e($displayName) ?></h2>
+          <?= e(chat_status_label(chat_statuses($pdo,(int)$viewer['id'],null,(int)$targetUserId)[$targetUserId] ?? null)) ?>
         </div>
       </section>
       <dl class="member-profile-fields">

@@ -1,3 +1,17 @@
+## 2026-12-27 — Room passwords and privacy
+
+Room owners and admins can add, change or remove passwords from the lobby. Changing a password requires it on the next visit. Owners and admins can also ask current guests to enter the new password immediately.
+
+Protected rooms hide their names and previews until unlocked. Live website rooms can also hide the domain. Added a show-password button when creating, managing or entering a room and improved the Chat Options close button.
+
+## 2026-12-27 — Room conversations and member status
+
+Added a first unread marker and retained unread counts until the latest message is in view. Added per-conversation notification snoozing, room announcements pinned by admins or room owners, community emoji reactions, timed member statuses and favorite rooms. The installation owner can check private storage health in the lobby.
+
+## 2026-12-27 — Private storage outside the website
+
+Use the hosting document root for private files, diagnostic screenshots and database restore activation. Move recognized legacy storage outside the website and update attachment and preview paths. Protect existing folders from conflicting moves and resume interrupted path updates.
+
 ## 2026-09-25 — Classic game presentation and gameplay updates
 
 Classic games should now match the original OCX presentation, with restored artwork, animation sequences and sound timing. Checkers uses the original capture sequence, Five Dice includes its personal-record celebration and clean score labels, and Battleship effects follow their impact and sinking stages.
@@ -91,7 +105,7 @@ See [AUTHORS.md](AUTHORS.md) for the original project credits and
 
 ## Pool turn timers and compact chat menus - 2026-09-19
 
-Post-Build 000064 follow-up to public application commit `db6f862`.
+Follow-up to the Game Review v4 release.
 
 - Add a violet countdown around the active Pool player's avatar, with 30 seconds by default and 45/60-second options. Server deadlines handle timeouts, pauses and reconnects; solo practice remains untimed.
 - Group avatar settings, visibility controls and block/mute actions into smaller menus. Support hover opening, nested keyboard navigation and administrator-specific tool labels.
@@ -226,7 +240,6 @@ Pool aiming now marks predicted illegal first contact with a red crossed circle,
 - Add two-human 8 Ball and permanent solo Practice with fresh racks, free cue-ball placement, and repeatable shot layouts.
 - Add server-owned shots and foul rules, shared trajectory playback, six cosmetic cues, direct spin and mouse/keyboard controls, resizing, recording, save/restore and rematches that preserve game conversation.
 - Adapt and attribute Pooltool collision and motion models; retain the approved approximate maximum-power calibration.
--  Local checks do not replace owner acceptance; no pool bots are included yet.
 
 
 
@@ -236,7 +249,6 @@ Pool aiming now marks predicted illegal first contact with a red crossed circle,
 - Acknowledge room/community events after processing; recover failed handlers without skipping subsequent updates.
 - Compare popup edits against saved values, make discard truthful, preserve other library edits when saving one row, guard pending saves, restore focus and use the shared gesture deletion confirmation.
 - Verify final private/public package contents and exact identities with isolated installation and upgrade checks. End-user source edits remain permitted by default.
-- Testing is WIP; local technical checks do not replace owner acceptance.
 
 
 ## Dominos and shared popup improvements - 2026-09-17
@@ -1714,8 +1726,7 @@ server-stored and built-in avatar choices.
 - Allow Expert up to one second of search per decision, with a shared three-second
   search budget for consecutive bots. Straightforward and forced moves still finish immediately.
 - Preserve Normal behavior, Nil partnership safeguards, legal play and bounded
-  deadlines. Local timing and paired-hand checks support this increase; hosted
-  timing and owner gameplay verification remain pending deployment.
+  deadlines.
 
 ### Advanced Pool review and practice examples
 

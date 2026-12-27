@@ -850,13 +850,8 @@ function runtime_diagnostic_retention_hold_active(PDO $pdo, int $issueId): bool
 
 function runtime_issue_private_root(): string
 {
-    $publicRoot = realpath(dirname(__DIR__)) ?: dirname(__DIR__);
-    $configured = defined('CHATSPACE_PRIVATE_STORAGE_PATH') ? (string)CHATSPACE_PRIVATE_STORAGE_PATH : dirname($publicRoot) . DIRECTORY_SEPARATOR . 'chatspace-private';
-    $root = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $configured), DIRECTORY_SEPARATOR);
-    $public = strtolower(rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $publicRoot), DIRECTORY_SEPARATOR));
-    $candidate = strtolower($root);
-    if ($root === '' || $candidate === $public || str_starts_with($candidate . DIRECTORY_SEPARATOR, $public . DIRECTORY_SEPARATOR)) throw new RuntimeException('Private diagnostic storage must be outside the public application root.');
-    return $root . DIRECTORY_SEPARATOR . 'runtime-issue-screenshots';
+    require_once __DIR__ . '/private_storage.php';
+    return security_private_storage_directory('runtime-issue-screenshots');
 }
 
 function runtime_issue_store_screenshot(PDO $pdo, int $issueId, int $occurrenceId, int $ownerUserId, string $dataUrl): array

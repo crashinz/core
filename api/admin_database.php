@@ -76,7 +76,7 @@ function export_core_bundle(PDO $pdo, int $actorId, array $options = []): void {
            JOIN users u ON u.id = r.owner_id
           ORDER BY r.id ASC'
     )->fetchAll();
-    $settings = $pdo->query('SELECT setting_key, value FROM app_settings ORDER BY setting_key ASC')->fetchAll();
+    $settings = $pdo->query('SELECT setting_key, value FROM app_settings WHERE setting_key NOT LIKE \'core_chat.%\' ORDER BY setting_key ASC')->fetchAll();
     $gestures = $pdo->query(
         'SELECT g.*, u.email AS owner_email
            FROM gestures g

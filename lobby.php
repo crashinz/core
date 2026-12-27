@@ -12,6 +12,7 @@ unset($_SESSION['room_ejection_notice']);
 $lobbyError = null;
 $canonicalAdminLaunch = (string)($_GET['admin'] ?? '') === '1';
 $staffRoles = ['admin', 'moderator', 'developer'];
+require_once __DIR__ . '/includes/chat_extras.php';
 $isInstallationOwner = moderation_identity_is_owner($pdo, (int)$user['id']);
 $lobbyMaintenanceWarnings = [];
 if ($canonicalAdminLaunch && !in_array($user['role'] ?? 'user', $staffRoles, true)) {
@@ -65,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $onlineCutoff = stale_cutoff($pdo);
 $roomsStmt = $pdo->prepare(
-    'SELECT r.*, u.display_name AS owner_name, l.target_host AS live_website_target_host,
+    'SELECT r.*, u.display_name AS owner_name, l.target_host AS live_website_target_host, l.target_url AS live_website_target_url,
         (
           SELECT COUNT(DISTINCT p.user_id)
             FROM participants p
@@ -95,12 +96,13 @@ $rooms = $roomsStmt->fetchAll();
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/styles.css?v=20260913-permission-toggles')) ?>">
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/live-website-rooms.css')) ?>">
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/site-backup.css?v=20260924')) ?>">
-  <link rel="stylesheet" href="<?= e(app_url('/assets/css/room-access.css?v=20260920-preview')) ?>">
+  <link rel="stylesheet" href="<?= e(app_url('/assets/css/room-access.css?v=access-2')) ?>">
   <?php if ($canvasAvailable): ?><link rel="stylesheet" href="<?= e(app_url('/extensions/canvas/assets/canvas.css?v=20260828-checklist-r2')) ?>"><?php endif; ?>
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/admin-compact.css?v=20260924-inbox')) ?>">
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/unused-image-cleanup.css?v=20260915')) ?>">
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/library-duplicate-review.css?v=20260914')) ?>">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/popup-behavior.css?v=20260916-r1')) ?>">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/popup-behavior.css?v=access-2')) ?>">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/chat-extras.css?v=1')) ?>">
 </head>
 <body data-app-base="<?= e(app_base_path()) ?>" data-csrf="<?= e(csrf_token()) ?>" data-user-id="<?= (int)$user['id'] ?>" data-is-admin="<?= ($user['role'] ?? '') === 'admin' ? 'true' : 'false' ?>" data-is-installation-owner="<?= $isInstallationOwner ? 'true' : 'false' ?>" data-canonical-admin-launch="<?= $canonicalAdminLaunch ? 'true' : 'false' ?>" data-role-colors-mode="<?= e($roleColors['mode']) ?>" style="<?= e(role_color_css_variables($pdo)) ?>">
 <main class="picker-shell">
@@ -133,7 +135,12 @@ $rooms = $roomsStmt->fetchAll();
         </form>
       </div>
     </div>
-    <div class="room-grid" id="room-grid">
+    <?php if ($isInstallationOwner): ?>
+      <?php if (chat_storage_health()): ?>
+        <p class="storage-ok">✓ Private storage verified · Outside web root · Writable · No pending move</p>
+      <?php else: ?><p role="alert">Private storage needs attention. Check permissions and relocation status.</p><?php endif; ?>
+    <?php endif; ?>
+    <div class="room-grid" id="room-grid" data-favorites="<?= e(json_encode(chat_favorites($pdo,(int)$user['id']))) ?>">
       <?php if ($isInstallationOwner && $lobbyMaintenanceWarnings): ?>
       <div class="form-error">Background maintenance could not complete. Error reference: <?= e(implode(', ', $lobbyMaintenanceWarnings)) ?></div>
       <?php endif; ?>
@@ -176,6 +183,7 @@ $rooms = $roomsStmt->fetchAll();
             <label>HTTPS website URL<input id="room-live-website-url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com" required></label>
             <label><span class="room-create-label">Room name (optional)</span><input id="room-live-website-name" maxlength="90" placeholder="Uses the website title when blank"></label>
             <label><span>Room password (optional)</span><input id="room-live-website-password" type="password" maxlength="72" autocomplete="new-password" placeholder="Leave blank for no password"></label>
+            <label class="access-option"><input id="room-live-hide-domain" type="checkbox" disabled> Hide the domain until visitors enter the password</label>
             <button class="btn btn-primary" id="room-live-website-create" type="button">Create Live Website Room</button>
             <div class="room-import-status" id="room-live-website-status" role="status" aria-live="polite"></div>
           </div>
@@ -202,17 +210,18 @@ $rooms = $roomsStmt->fetchAll();
         </div>
         <div class="room-card-body">
           <h2 class="room-card-name"><?= e($room['name']) ?></h2>
-          <?php if (!empty($room['live_website_target_host'])): ?><div class="live-website-room-domain"><span>Live Website</span><?= e($room['live_website_target_host']) ?></div><?php endif; ?>
+          <?php if ($room['is_live']): ?><div class="live-website-room-domain"><span>Live Website</span><?= e($room['live_website_target_host']) ?></div><?php endif; ?>
           <div class="minor room-card-meta"><span class="room-card-count"><?= (int)$room['online_count'] ?></span> online · made by <span class="room-card-owner"><?= e($room['owner_name']) ?></span></div>
           <p class="room-card-actions">
             <a class="btn btn-primary" href="<?= e(app_url('/chatroom.php?id=' . rawurlencode((string)$room['public_id']))) ?>">Enter</a>
-            <?php if (!empty($room['live_website_target_host']) && ((int)$room['owner_id'] === (int)$user['id'] || live_website_rooms_is_admin($user))): ?>
+            <?php if (!$room['preview_locked'] && $room['is_live'] && ((int)$room['owner_id'] === (int)$user['id'] || live_website_rooms_is_admin($user))): ?>
             <button class="btn room-preview-refresh" type="button" data-room-id="<?= e($room['public_id']) ?>">Refresh Preview</button>
             <span class="minor room-preview-status" role="status"></span>
             <?php endif; ?>
-            <?php if (empty($room['live_website_target_host']) && ((int)$room['owner_id'] === (int)$user['id'] || in_array($user['role'] ?? 'user', ['admin', 'developer'], true))): ?>
+            <?php if (!$room['is_live'] && ((int)$room['owner_id'] === (int)$user['id'] || in_array($user['role'] ?? 'user', ['admin', 'developer'], true))): ?>
             <button class="btn btn-primary room-edit-open" type="button" data-room-id="<?= e($room['public_id']) ?>" data-room-name="<?= e($room['name']) ?>" data-can-delete="<?= room_access_can_delete($user, $room) ? 'true' : 'false' ?>" data-room-bg="<?= e($room['background_path'] ? media_url($room['background_path']) : '') ?>" data-room-thumb="<?= e($room['background_thumb_path'] ? media_url($room['background_thumb_path']) : '') ?>" data-room-mime="<?= e($room['background_mime'] ?? '') ?>">Edit</button>
             <?php endif; ?>
+            <?php if (room_access_can_delete($user, $room)): ?><button type="button" class="btn room-access-open">Room access</button><?php endif; ?>
             <?php if (room_access_can_delete($user, $room)): ?><button class="btn btn-danger room-delete-direct" type="button" data-room-id="<?= e($room['public_id']) ?>" data-room-name="<?= e($room['name']) ?>">Delete</button><?php endif; ?>
           </p>
         </div>
@@ -248,6 +257,35 @@ $rooms = $roomsStmt->fetchAll();
   </div>
 </div>
 <script type="application/json" id="lobby-p2p-policy"><?= json_encode(p2p_transfer_policy($pdo), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<div class="modal" id="room-access-modal" aria-labelledby="access-title">
+  <form class="modal-box" id="room-access-form" autocomplete="off">
+    <div class="modal-head">
+      <strong id="access-title">Room access</strong>
+      <button class="window-close" id="room-access-close" type="button" aria-label="Close">×</button>
+    </div>
+    <p id="access-room"></p>
+    <p id="access-state" class="minor"></p>
+    <label id="access-mode-row">Password
+      <select id="access-mode">
+        <option value="keep">Keep current password</option>
+        <option value="set">Change password</option>
+        <option value="remove">Remove password</option>
+      </select>
+    </label>
+    <label id="access-password-row">New room password
+      <input id="access-password" type="password" maxlength="72" autocomplete="new-password" required>
+    </label>
+    <label id="access-host-row" class="access-option"><input type="checkbox" id="access-hide-domain"> Hide the domain until visitors enter the password</label>
+    <p id="access-hint" class="minor"></p>
+    <label id="access-remove-row" class="access-option"><input type="checkbox" id="access-remove-guests"> Require current guests to re-enter the password now</label>
+    <p id="access-message" role="alert" class="room-password-error"></p>
+    <div class="room-password-actions">
+      <button class="btn btn-primary" id="access-save" type="submit">Save changes</button>
+      <button class="btn" id="room-access-cancel" type="button">Cancel</button>
+    </div>
+  </form>
+</div>
+
 <div class="modal" id="lobby-room-edit-modal">
   <form class="modal-box" id="lobby-room-edit-form" enctype="multipart/form-data">
     <?= csrf_input() ?>
@@ -1082,12 +1120,13 @@ $rooms = $roomsStmt->fetchAll();
   </div>
 </div>
 <?php endif; ?>
-<script src="<?= e(app_url('/assets/js/core/popup-behavior.js?v=20260924-draft-loading')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/core/popup-behavior.js?v=access-2')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/game-recordings.js?v=20260914-cr1')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/settings-registry.js?v=20260924-original-resources')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/core/recent-authentication.js?v=20260916-retry')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/admin-settings-compact.js?v=20260924-inbox')) ?>"></script>
-<script src="<?= e(app_url('/assets/js/lobby.js?v=20260924-backup')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/room-access.js?v=access-2')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/lobby.js?v=access-2')) ?>"></script>
 <script type="module" src="<?= e(app_url('/assets/js/site-backup.js?v=20260924')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/unused-image-cleanup.js?v=20260915')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/library-duplicate-review.js?v=20260916-popups')) ?>"></script>

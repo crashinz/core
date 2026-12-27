@@ -11,8 +11,8 @@ $emoji = trim((string)($body['emoji'] ?? ''));
 $channel = (string)($body['channel'] ?? 'room');
 if (str_starts_with($channel, 'link:')) $channel = 'link';
 if (str_starts_with($channel, 'dm:')) $channel = 'dm';
-$allowed = ['❤️', '👍', '👎', '😂', '😌', '😏', '✅', '⭐'];
-if (!$messageId || !in_array($emoji, $allowed, true)) json_out(['error' => 'Reaction required'], 400);
+require_once __DIR__ . '/../includes/chat_extras.php';
+if (!$messageId || !chat_reaction_allowed($pdo, $emoji)) json_out(['error' => 'Reaction required'], 400);
 
 function dm_target_from_reaction_key(string $key, int $currentUserId): int {
     $ids = explode(':', $key);

@@ -11,3 +11,33 @@
 .room-password-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .room-password-error { color: #ff9a9a; margin: 0; }
 .create-room-tile .room-create-label { white-space: nowrap; }
+.room-secret { display: block; position: relative; width: 100%; min-width: 0; }
+.room-secret input { box-sizing: border-box; width: 100%; min-width: 0; padding-right: 46px !important; }
+.room-secret input::-ms-reveal { display: none; }
+.room-secret-toggle {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 38px; height: 34px; padding: 0;
+  background: transparent; border: 0; border-radius: 6px; color: #c4c9e4; cursor: pointer;
+}
+.room-secret-toggle svg { width: 20px; height: 20px; }
+.room-secret-toggle:hover, .room-secret-toggle:focus-visible { color: white; background: #ffffff17; }
+.room-secret-toggle:focus-visible { outline: 2px solid #aba3ff; }
+.room-secret-toggle[aria-pressed=false] .room-secret-slash { display: none; }
+#room-access-form { width: min(440px, 94vw); max-height: 90dvh; box-sizing: border-box; overflow: auto; }
+#room-access-form [hidden], #access-message:empty, #access-hint:empty { display: none; }
+#room-access-form p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+#access-room { font-weight: 700; }
+#room-access-form > :not(:last-child) { margin-bottom: 14px; }
+#room-access-form label:not(.access-option) { display: grid; gap: 6px; }
+#room-access-form select { width: 100%; padding: 10px; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+#room-access-form select option { background: #191c27; color: white; }
+#room-access-form .access-option, #room-create-live .access-option {
+  display: flex; align-items: flex-start; gap: 9px; line-height: 1.4; font-size: 14px; cursor: pointer;
+}
+#room-create-live .access-option:has(:disabled) { opacity: .7; cursor: default; }
+#room-access-form .access-option input, #room-create-live .access-option input {
+  flex: 0 0 17px; width: 17px; height: 17px; margin: 2px 0; accent-color: #776ef2;
+}
+#access-save.btn-danger { background: #9c3246; }
+#room-access-form label, #room-access-form .minor { color: #c7ccdc; }
+.room-card .access-result { flex-basis: 100%; font-size: .85rem; color: #b8f4e6; }

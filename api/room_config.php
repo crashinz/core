@@ -16,6 +16,7 @@ if (!$room) json_out(['error' => 'Room not found'], 404);
 
 $session = active_session_for_room($pdo, (int)$room['id']);
 $participant = participant_for_user($pdo, (int)$session['id'], $user);
+room_access_remember_visit($room, $user, $participant);
 $authorContext = author_context_for_participant($pdo, (int)$session['id'], $participant);
 touch_participant_presence($pdo, $participant, 1);
 runtime_maintenance_for_session($pdo, (int)$session['id']);
@@ -420,7 +421,9 @@ $relationships = avatar_relationship_payloads_for_session(
 $relationshipRepairDiagnostics = avatar_relationship_repair($pdo, ['session_id' => (int)$session['id'], 'apply' => false]);
 $relationshipDivergence = $relationshipRepairDiagnostics['actions'] ?? [];
 
+require_once __DIR__ . '/../includes/chat_extras.php';
 $roomConfig = [
+    'extras' => chat_extras_snapshot($pdo,(int)$session['id'],(int)$user['id']),
     'roomId' => (int)$room['id'],
     'roomPublicId' => $room['public_id'],
     'roomName' => $room['name'],

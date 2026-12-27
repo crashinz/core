@@ -55,6 +55,21 @@ ChatSpace Community Edition is designed for ordinary PHP hosting. If a host can 
 
    A room starts with a name and an optional image or video background. Room owners, developers, and admins can edit rooms later.
 
+## Private storage
+
+For a site installed in `/home/ACCOUNT/public_html/core` or directly in `/home/ACCOUNT/public_html`, the default is **`/home/ACCOUNT/chatspace-private`**. The two folders `public_html` and `chatspace-private` belong side by side. PHP needs permission to create and access the private folder. Keep it outside all served directories, aliases and other domains.
+
+**Upgrading an existing site with private files under the website**
+
+1. Block web access to the old private directory at the host immediately. Check access logs for unexpected downloads. If sensitive files were served, review affected credentials, keys and backups with the host.
+2. During a quiet period, back up the database, `includes/config.php`, uploaded media and the entire private directory including hidden files and keys to a safe location. Finish any pending restore, import or account deletion. Confirm there is only one installation using the old directory.
+3. Keep the existing folder in place. Upload all updated application files together. Open the normal chat URL. On a default installation the first request moves a recognized legacy folder outside the web root in one rename on the same filesystem. Keep the destination absent until then. CoreChat repairs attachment and preview paths in the database before serving the site. This step runs independently of the optional schema compatibility check.
+4. Verify the new folder, the absence of the old one, sign-in, attachments, previews and the OCX inbox. Keep your backup. If reverting to earlier code, restore matching database and file backups together under maintenance with web access to private storage blocked.
+
+A storage error stops startup. If both folders exist, preserve both and have the host identify the correct folder before retrying. Never merge or discard keys. Check PHP access restrictions, folder ownership, links, locks and recovery operations. For a database interruption after the move, restore connectivity and reload. Leave the new folder and its hidden migration files intact.
+
+For a custom host layout use an absolute, dedicated directory outside all websites. Define `CHATSPACE_PRIVATE_STORAGE_PATH` in `includes/config.php` for an existing safe location. A custom location takes precedence and does not trigger a move from another folder. If the override explicitly names the old default under the website, remove that override after backing up so automatic relocation can run. For a different custom location arrange a coordinated file and database migration. Use separate directories for multiple installations. For command-line jobs with a nonstandard web root, configure the same safe directory explicitly.
+
 ## Updating an Existing Installation
 
 The normal update workflow is:
@@ -268,7 +283,7 @@ Completing recovery removes the authenticator and all old 2FA backup codes, inva
 
 #### Automatic server-folder installation
 
-Put supported original OCX files in **`ocx-inbox` inside your configured private-storage root** (`CHATSPACE_PRIVATE_STORAGE_PATH`). With the default layout, that is `../chatspace-private/ocx-inbox` relative to the CoreChat application folder. This folder must remain outside the public website. The Installation Owner can see the exact server path, accepted filenames and last check in **Admin settings → Classic artwork & sound → Automatic server-folder import**.
+Put supported original OCX files in **`ocx-inbox` inside your configured private-storage root** (`CHATSPACE_PRIVATE_STORAGE_PATH`). With the default layout, that is `/home/ACCOUNT/chatspace-private/ocx-inbox` on a typical public_html host. This folder must remain outside the public website. The Installation Owner can see the exact server path, accepted filenames and last check in **Admin settings → Classic artwork & sound → Automatic server-folder import**.
 
 Accepted filenames (case-insensitive): `Checkers.ocx`, `Chess.ocx`, `Acey Deucy.ocx`, `Backgammon.ocx`, `Battleship.ocx`, `Spades.ocx`, and `Yahtzee.ocx`. Five Dice also accepts and prefers `Yahtzee-mychange.ocx`. For an alternative original copy, use its game's accepted name. Upload under a temporary name such as `Checkers.ocx.part`, then rename when the upload finishes.
 

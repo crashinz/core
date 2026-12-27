@@ -206,7 +206,7 @@ export class ChatMessageChimeService {
     #isReading(chatKey) {
         const context = this.#context;
         return Boolean(context && context.document.visibilityState === "visible"
-            && context.document.hasFocus() && context.getActiveChat() === chatKey);
+            && context.document.hasFocus() && context.atBottom?.() !== false && context.getActiveChat() === chatKey);
     }
 
     syncAttention() {

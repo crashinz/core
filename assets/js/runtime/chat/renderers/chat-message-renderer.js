@@ -270,7 +270,8 @@ export class ChatMessageRenderer {
         this.#syncDisplayMode();
 
         if (render && this.#context) {
-            this.renderActiveChat(this.#context.getActiveChat?.() || "room");
+            if (this.#context.redraw) this.#context.redraw(this.#context.getActiveChat?.() || "room");
+            else this.renderActiveChat(this.#context.getActiveChat?.() || "room");
         }
 
         return mode;
@@ -420,9 +421,7 @@ export class ChatMessageRenderer {
                 : this.messageBodyHtml(message);
 
         const optionsButton =
-            message.channel === "game"
-                ? ""
-                : '<button class="msg-options" type="button" aria-label="Message options">&#8942;</button>';
+            '<button class="msg-options" type="button" aria-label="Message options">&#8942;</button>';
 
         const snapshotDisplayName =
             typeof message.display_name === "string" && message.display_name.trim()
@@ -534,7 +533,7 @@ export class ChatMessageRenderer {
             });
         }
 
-        if (message.channel !== "game") {
+        if (!message.system) {
             row.addEventListener("contextmenu", event => {
 
                 event.preventDefault();
@@ -728,7 +727,7 @@ export class ChatMessageRenderer {
                     className: "reaction-avatar"
                 })).join("");
 
-            return `<button class="reaction-chip${own ? " own" : ""}" type="button" data-msg-reaction="${context.esc(emoji)}"><span class="reaction-emoji">${context.esc(emoji)}</span><span class="reaction-avatars">${avatars}</span></button>`;
+            return `<button class="reaction-chip${own ? " own" : ""}" type="button" data-msg-reaction="${context.esc(emoji)}"><span class="reaction-emoji">${context.reactionMarkup?.(emoji) || context.esc(emoji)}</span><span class="reaction-avatars">${avatars}</span></button>`;
 
         }).join("")}</div>`;
 
@@ -871,7 +870,7 @@ export class ChatMessageRenderer {
 
         return messagesElement.scrollHeight -
             messagesElement.scrollTop -
-            messagesElement.clientHeight <= 80;
+            messagesElement.clientHeight <= 2;
 
     }
 

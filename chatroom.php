@@ -37,7 +37,7 @@ if ($isLiveWebsiteRoom) {
         redirect_to('/lobby.php');
     }
     $liveWebsiteFrameUrl = trim($liveWebsiteFrameUrl);
-    security_send_content_security_policy([$liveWebsiteFrameUrl]);
+    // Add the website origin only after room entry has been authorized.
 } else {
     $liveWebsiteFrameUrl = '';
 }
@@ -55,6 +55,7 @@ if (!room_access_allowed($room, $user)) {
     require __DIR__ . '/includes/room_access_entry.php';
     exit;
 }
+if ($isLiveWebsiteRoom) security_send_content_security_policy([$liveWebsiteFrameUrl]);
 $csrfToken = csrf_token();
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
@@ -167,7 +168,8 @@ $roomAssetVersion = static function (string $path): string {
   <link rel="stylesheet" href="<?= e($innerTranquillityPlayer['assets']['css']) ?>">
   <?php endif; ?>
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/avatar-library.css?v=20260920-close-center')) ?>">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/popup-behavior.css?v=20260916-r1')) ?>">
+<link rel="stylesheet" href="<?= e($roomAssetVersion('/assets/css/popup-behavior.css')) ?>">
+<link rel="stylesheet" href="<?= e($roomAssetVersion('/assets/css/chat-extras.css')) ?>">
 </head>
 <body data-room-id="<?= e($room['public_id']) ?>" data-app-base="<?= e(app_base_path()) ?>" data-csrf="<?= e($csrfToken) ?>" data-branding-name="<?= e($branding['effective_name']) ?>" data-role-colors-mode="<?= e($roleColors['mode']) ?>" style="<?= e(role_color_css_variables($pdo)) ?>" data-inner-tranquillity-player-relevant="<?= $innerTranquillityPlayer['relevant'] ? 'true' : 'false' ?>" data-inner-tranquillity-player-available="<?= $innerTranquillityPlayer['available'] ? 'true' : 'false' ?>" data-inner-tranquillity-player-reason="<?= e($innerTranquillityPlayer['reason']) ?>" data-runtime-diagnostics-enabled="<?= $runtimeDiagnostics['enabled'] ? 'true' : 'false' ?>" data-runtime-diagnostics-mode="<?= e($runtimeDiagnostics['mode']) ?>" data-runtime-verification-controls="<?= $runtimeDiagnostics['verification_controls'] ? 'true' : 'false' ?>">
 <div class="room-layout">
@@ -276,6 +278,7 @@ $roomAssetVersion = static function (string $path): string {
     </section>
     <div class="divider" id="horizontal-divider"></div>
     <section class="chat-pane">
+      <aside id="chat-pin" hidden><strong>Pinned</strong><span></span><button type="button">Unpin</button></aside>
       <div class="messages" id="messages"></div>
       <div class="reply-draft" id="reply-draft" hidden>
         <div>
@@ -976,6 +979,7 @@ $roomAssetVersion = static function (string $path): string {
       <button id="ctx-webcam-size" type="button">Webcam Size</button>
     </div>
   </div>
+  <button id="ctx-status" type="button" hidden>Set status</button>
   <button id="ctx-toggle-webcam" type="button">Enable Webcam</button>
   <button id="ctx-dm" type="button">Send DM</button>
   <button id="ctx-poke" type="button" hidden>Poke</button>
@@ -1030,6 +1034,8 @@ $roomAssetVersion = static function (string $path): string {
     <button type="button" data-msg-reaction="😌">😌</button>
     <button type="button" data-msg-reaction="✅">✅</button>
   </div>
+  <button id="msg-custom-reaction" type="button">More reactions…</button>
+  <button id="msg-pin-action" type="button">Pin announcement</button>
   <button id="msg-reply-action" type="button">Reply</button>
   <button id="msg-muted-reveal-action" type="button" hidden>Reveal message</button>
   <button id="msg-gesture-visibility-action" type="button" hidden>Hide this gesture for me</button>
@@ -1037,6 +1043,7 @@ $roomAssetVersion = static function (string $path): string {
   <button id="msg-delete-action" class="danger" type="button">Delete</button>
 </div>
 <div id="tab-ctx-menu">
+  <button id="tab-snooze" type="button">Snooze notifications</button>
   <button id="tab-clear-history" type="button">Clear History</button>
   <button id="tab-close-dm" type="button">Close DM</button>
   <button id="tab-manage-relationship" type="button">Manage Relationship</button>
@@ -1362,7 +1369,7 @@ $roomAssetVersion = static function (string $path): string {
       <section class="member-profile-identity" aria-label="Member identity">
         <div id="member-profile-avatar"></div>
         <div>
-          <h2 id="member-profile-display-name"></h2>
+          <h2 id="member-profile-display-name"></h2><div id="member-profile-chat-status"></div>
         <div class="minor" id="member-profile-username" hidden></div>
         </div>
       </section>
@@ -1560,10 +1567,11 @@ $roomAssetVersion = static function (string $path): string {
 <?php endif; ?>
 <script src="https://www.youtube.com/iframe_api"></script>
 
-<script src="<?= e(app_url('/assets/js/core/popup-behavior.js?v=20260924-draft-loading')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/core/popup-behavior.js?v=chat12-status')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/avatar-processing.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/core/recent-authentication.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/profile-relationship.js')) ?>"></script>
+<script src="<?= e($roomAssetVersion('/assets/js/chat-extras.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/room.js')) ?>"></script>
 <?php if ($canvasAvailable): ?><script type="module" src="<?= e($roomAssetVersion('/extensions/canvas/assets/canvas.js')) ?>"></script><?php endif; ?>
 </body>

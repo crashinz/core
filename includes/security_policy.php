@@ -382,29 +382,7 @@ function security_ip_matches(string $actual, array $allowed): bool
     return false;
 }
 
-function security_private_storage_directory(string $category): string
-{
-    $category = preg_replace('/[^a-z0-9-]/', '', strtolower($category)) ?: 'files';
-    $publicRoot = realpath(dirname(__DIR__)) ?: dirname(__DIR__);
-    $base = defined('CHATSPACE_PRIVATE_STORAGE_PATH')
-        ? (string)CHATSPACE_PRIVATE_STORAGE_PATH
-        : dirname($publicRoot) . DIRECTORY_SEPARATOR . 'chatspace-private';
-    $base = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $base), DIRECTORY_SEPARATOR);
-    $isAbsolute = str_starts_with($base, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:\\\\/', $base) === 1;
-    if ($base === '' || !$isAbsolute) {
-        throw new SecurityPolicyViolation('Private storage must use an absolute path.', 500);
-    }
-    $publicCompare = strtolower(rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $publicRoot), DIRECTORY_SEPARATOR));
-    $baseCompare = strtolower($base);
-    if ($baseCompare === $publicCompare || str_starts_with($baseCompare . DIRECTORY_SEPARATOR, $publicCompare . DIRECTORY_SEPARATOR)) {
-        throw new SecurityPolicyViolation('Private storage must remain outside the public web root.', 500);
-    }
-    $directory = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $category;
-    if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {
-        throw new SecurityPolicyViolation('Could not create private storage.', 500);
-    }
-    return $directory;
-}
+require_once __DIR__ . '/private_storage.php';
 
 function security_resolve_public_host(string $host, ?callable $resolver = null): array
 {

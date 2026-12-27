@@ -87,13 +87,13 @@ import {
 
     ChatMessageRenderer
 
-} from "./renderers/chat-message-renderer.js?v=20260915-emoji-inline";
+} from "./renderers/chat-message-renderer.js?v=20260915-emoji-inline-chat12";
 
 import {
 
     ChatEventRouter
 
-} from "./routing/chat-event-router.js?v=20260919-capabilities";
+} from "./routing/chat-event-router.js?v=20260919-capabilities-chat12";
 
 import {
 
@@ -144,7 +144,7 @@ import {
 
     ChatGameChatService
 
-} from "./services/chat-game-chat-service.js?reliability=20260917&v=20260915-rematch-chat";
+} from "./services/chat-game-chat-service.js?reliability=20260917&v=20260915-rematch-chat-chat12";
 
 import {
 
@@ -156,7 +156,7 @@ import {
 
     ChatChannelNavigationService
 
-} from "./services/chat-channel-navigation-service.js?v=20260913-channel-drafts";
+} from "./services/chat-channel-navigation-service.js?v=20260913-channel-drafts-chat12";
 
 //--------------------------------------------------
 // Chat Runtime

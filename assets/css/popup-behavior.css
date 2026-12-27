@@ -1,6 +1,23 @@
 .cc-popup-box { box-sizing:border-box; max-width:calc(100vw - 16px); overscroll-behavior:contain; }
 .cc-popup-box > .cc-popup-header { position:sticky; top:-18px; z-index:6; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; background:#12141d; padding:10px 0; margin-top:-10px; cursor:grab; touch-action:none; user-select:none; }
 .cc-popup-header.cc-popup-dragging { cursor:grabbing; }
+/* A native drag strip can consume clicks even behind a visible modal.
+   Pause it until dismissal. The dialog's own pointer drag stays enabled. */
+body:has(.modal.open, dialog[open]) > * { -webkit-app-region:no-drag !important; }
+#chat-options-close {
+  flex:0 0 36px;
+  width:36px;
+  height:36px;
+  box-sizing:border-box;
+  margin:-4px -4px -4px 0;
+  border:0;
+  border-radius:0;
+  background:radial-gradient(circle, #d83d4b 13px, transparent 14px);
+  box-shadow:none;
+  touch-action:manipulation;
+}
+#chat-options-close:hover { background:radial-gradient(circle, #f04d5c 13px, transparent 14px); }
+#chat-options-close:focus-visible { outline:2px solid white; outline-offset:-2px; }
 .cc-popup-header:focus-visible { outline:2px solid #b4a5ff; outline-offset:-2px; }
 .cc-popup-header h2,.cc-popup-header h3 { margin:0; font-size:1.1rem; }
 .cc-popup-close { flex-shrink:0; padding:0 5px; min-width:28px; min-height:28px; border:0; background:transparent; color:inherit; font-size:24px; cursor:pointer; }

@@ -671,7 +671,7 @@ async function initializeAvatarRuntime() {
 
   const [{ Core }, { ChatRuntime }, { RoomRuntime }, { VoiceRuntime }, { GameRuntime }, { RoomEffectsRuntime }, { ImportedRoomRuntime }, { AvatarRuntime }, { PollingRuntime }, { installRuntimeDiagnostics }, { RuntimeRequestClient }, { RuntimeIssueCaptureService }, { GesturePresentationService }, { GestureCatalogController }, { P2PTransferService }, ServerClock, { ChatOutbox }] = await Promise.all([
     import(appUrl('/assets/js/core/core.js')),
-    import(appUrl('/assets/js/runtime/chat/chat-runtime.js?v=20260924e1')),
+    import(appUrl('/assets/js/runtime/chat/chat-runtime.js?v=20260924e1-chat12')),
     import(appUrl('/assets/js/runtime/room/room-runtime.js?v=20260919-capabilities')),
     import(appUrl('/assets/js/runtime/voice/voice-runtime.js')),
     import(appUrl('/assets/js/runtime/game/game-runtime.js?v=20260916-dominos-cr1')),
@@ -1152,6 +1152,8 @@ function configureChatMessageRenderer() {
     fullTimestamp,
     parseServerDate,
     messageAvatarUrl,
+    reactionMarkup: ChatExtras.markup,
+    redraw: ChatExtras.render,
     avatarPresentationHtml,
     participantRoleClass,
     participantRoleLabel,
@@ -1365,6 +1367,7 @@ function configureChatPrivateChats() {
 function configureChatNotifications() {
   if (!cfg?.myUserId) return;
   chatRuntime?.notifications?.configure({
+    atBottom: ChatExtras.atBottom,
     document, window,
     getConfig: () => cfg,
     getActiveChat: () => activeChatKey(),
@@ -1428,6 +1431,7 @@ function configureChatUnread() {
 
 function configureChatNavigation() {
   chatRuntime?.navigation?.configure({
+    managesReading: true,
     readComposerDraft() {
       const input = document.getElementById('chat-input');
       return { text: input?.value || '', start: input?.selectionStart || 0, end: input?.selectionEnd || 0,
@@ -1449,7 +1453,7 @@ function configureChatNavigation() {
     clearReplyDraft,
     setGameLayerVisibility,
     renderMessagesForChat(chatKey) {
-      chatMessageRenderer().renderActiveChat(chatKey);
+      ChatExtras.render(chatKey);
     },
     updateComposerPlaceholder,
     renderReplyDraft,
@@ -2395,6 +2399,7 @@ function configureChatMediaSend() {
 function configureChatGameChat() {
   chatRuntime?.gameChat?.configure({
     apiPost,
+    syncReactions: syncGameReactions,
     getConfig: () => cfg,
     getActiveGame: () => gameRuntime?.lifecycle?.getActiveGame(),
     addMessageToChannel,
@@ -4536,6 +4541,7 @@ function renderParticipant(p, options = {}) {
   refreshLinkClasses();
   positionAvatar(merged);
   applyParticipantAura(merged);
+  ChatExtras.decorate(merged);
   avatarRuntime?.order?.syncFrontParticipant(merged);
   const pendingVideo = pendingRemoteVideoStreams.get(Number(merged.id));
   if (pendingVideo) {
@@ -5123,6 +5129,7 @@ function dmFlightTransform(angle, flip, scale = 1) {
 
 function showDmFlight(payload) {
   if (!cfg || !roomStage || !payload) return;
+  if (Number(payload.user_id)!==Number(cfg.myUserId) && ChatExtras.quiet('dm:'+payload.user_id))return;
   const messageId = payload.id || payload.message_id;
   if (messageId && animatedDmMessageIds.has(Number(messageId))) return;
   const fromUserId = Number(payload.user_id);
@@ -5256,6 +5263,7 @@ function renderPeople() {
       element.__corechatPersonBitsSignature = signature;
     }
     applyIdentityNameplate(element, person);
+    ChatExtras.decorate(person,element);
   };
   const findReusableRow = key => [...userListEl.children].find(row => row.dataset?.peopleRowKey === key) || null;
 people.forEach(p => {
@@ -5419,6 +5427,7 @@ function renderDmTabs() {
 
 function updateTabBadges() {
   document.querySelectorAll('.chat-tab[data-chat-tab]').forEach(tab => {
+    ChatExtras.markTab(tab);
     const count = chatUnread().unreadCountFor(tab.dataset.chatTab);
     const badge = tab.querySelector('.tab-badge');
     if (!badge) return;
@@ -5428,6 +5437,7 @@ function updateTabBadges() {
 }
 
 function clearUnread(chatKey) {
+  ChatExtras.clear(chatKey);
   chatUnread().clear(chatKey);
 }
 
@@ -5481,6 +5491,7 @@ function bindMessageAutoScroll(row, shouldStick) {
 
 messagesEl.addEventListener('scroll', () => {
   chatMessageRenderer()?.syncPinnedToBottom();
+  ChatExtras.check();
 });
 
 function renderActiveChat() {
@@ -5514,22 +5525,24 @@ function addMessageToChannel(msg, chatKey, live = false) {
   const storedMessage = result.message || msg;
   chatRuntime?.notifications?.consider(storedMessage, chatKey, {
     live, existing: Boolean(existing),
-    suppressed: Boolean(mutedPolicy && mutedPolicy.scopes.includes('notices-unread')),
+    suppressed: ChatExtras.quiet(chatKey) || Boolean(mutedPolicy && mutedPolicy.scopes.includes('notices-unread')),
   });
   if (existing && chatKey === activeChat) {
     renderActiveChat();
     return;
   }
+  if (live && !existing && !ChatExtras.reading(chatKey) && !mutedPolicy?.scopes.includes('notices-unread')
+    && Number(msg.user_id)!==Number(cfg.myUserId) && Number(msg.participant_id)!==Number(cfg.myParticipantId)) {
+    ChatExtras.record(chatKey,msg.id);
+    chatUnread().recordInactiveLiveMessage(msg,chatKey,{live});
+  }
   if (chatKey === activeChat) {
-    const shouldStick = shouldAutoScrollMessages();
+    const shouldStick = shouldAutoScrollMessages() && ChatExtras.atBottom();
     const row = appendMessageEl(storedMessage);
-    if (shouldStick) {
-      scrollMessagesToBottom();
-      bindMessageAutoScroll(row, true);
-    }
-    clearUnread(chatKey);
-  } else if (!(mutedPolicy && mutedPolicy.scopes.includes('notices-unread'))) {
-    chatUnread().recordInactiveLiveMessage(msg, chatKey, { live });
+    if (shouldStick) bindMessageAutoScroll(row, true);
+    ChatExtras.divider(chatKey,false);
+    if (shouldStick) scrollMessagesToBottom();
+    ChatExtras.check();
   }
   if (live && chatKey === 'room' && msg.participant_id
     && !(mutedPolicy && mutedPolicy.scopes.includes('gestures-audio'))) {
@@ -5540,11 +5553,13 @@ function addMessageToChannel(msg, chatKey, live = false) {
 }
 
 function updateMessageInChannels(messageId, changes) {
+  if(changes?.is_deleted)ChatExtras.removed(messageId);
   chatMessageState().updateRoomMessage(messageId, changes);
   if (activeChatKey() === 'room') renderActiveChat();
 }
 
 function removeMessageFromChannels(messageId) {
+  ChatExtras.removed(messageId);
   chatMessageState().removeRoomMessage(messageId);
   if (activeChatKey() === 'room') renderActiveChat();
 }
@@ -5562,6 +5577,7 @@ function handleRoomHistoryClear(payload = {}) {
   const clearId = payload.clear_id || `${payload.cleared_at || Date.now()}`;
   if (seenRoomHistoryClears.has(clearId)) return;
   seenRoomHistoryClears.add(clearId);
+  ChatExtras.removed();
   chatMessageState().clearRoomMessages();
   clearUnread('room');
   if (activeChatKey() === 'room') animateRoomHistoryClear();
@@ -5573,6 +5589,7 @@ function updateMessageInChannel(chatKey, messageId, changes) {
 }
 
 function removeMessageFromChannel(chatKey, messageId) {
+  if(chatKey==='room')ChatExtras.removed(messageId);
   chatMessageState().removeMessageFromChannel(chatKey, messageId);
   if (chatKey === activeChatKey()) renderActiveChat();
 }
@@ -6534,6 +6551,7 @@ document.getElementById('logout-link')?.addEventListener('click', async e => {
 async function refreshPresence() {
   if (roomExitInProgress) return;
   presenceRefreshCycle += 1;
+  const presenceStarted = Date.now();
   const cycleId = `presence-${presenceRefreshCycle}`;
   recordVoiceLifecycleDiagnostic({
     event: 'presence-refresh-start',
@@ -6546,6 +6564,7 @@ async function refreshPresence() {
       operation: 'refresh-room-presence',
       endpointCategory: 'heartbeat',
     });
+    ChatExtras.sync(data.extras,presenceStarted);
     (data.participants || []).forEach(p => {
       const existing = participants.get(p.id);
       if (existing) {
@@ -6563,6 +6582,11 @@ async function refreshPresence() {
       participantCount: (data.participants || []).length,
     });
   } catch (error) {
+    if (!roomExitInProgress && ['ROOM_PASSWORD_REQUIRED','ROOM_VISIT_ENDED'].includes(error?.responsePayload?.code)) {
+      roomExitInProgress = true;
+      window.location.replace(appUrl('/chatroom.php?id=' + encodeURIComponent(document.body.dataset.roomId)));
+      return;
+    }
     recordVoiceLifecycleDiagnostic({
       event: 'presence-refresh-failed',
       cycleId,
@@ -7176,6 +7200,9 @@ function syncParticipantActionButton(button, action, visible = true) {
 }
 
 function syncParticipantActionMenu(participant, isOwn = false) {
+  const statusAction=document.getElementById('ctx-status');
+  statusAction.hidden=!isOwn;
+  statusAction.style.display=isOwn?'block':'none';
   const actions = new Map((roomRuntime?.participantActions?.actionsFor(participant) || []).map(action => [action.id, action]));
   syncParticipantActionButton(ctxProfile, actions.get('user.profile'), true);
   syncParticipantActionButton(document.getElementById('ctx-dm'), actions.get('message.direct'), !isOwn);
@@ -7238,7 +7265,8 @@ function closeTabContextMenu() {
 }
 
 function openTabContextMenu(x, y, chatKey) {
-  if (!tabCtxMenu || (!chatKey.startsWith('dm:') && !chatKey.startsWith('link:'))) return;
+  if (!tabCtxMenu) return;
+  ChatExtras.tabMenu(chatKey);
   closeFloatingShells(['tab', 'game']);
   tabCtxTargetChat = chatKey;
   document.getElementById('tab-close-dm').style.display = chatKey.startsWith('dm:') ? 'block' : 'none';
@@ -7276,8 +7304,9 @@ function openMessageActionMenu(x, y, msg) {
       : 'Hide this gesture for me';
   }
   document.getElementById('msg-reply-action').style.display = activeChat.startsWith('game:') ? 'none' : 'block';
-  document.getElementById('msg-edit-action').style.display = editable ? 'block' : 'none';
-  document.getElementById('msg-delete-action').style.display = mine ? 'block' : 'none';
+  document.getElementById('msg-edit-action').style.display = editable && !activeChat.startsWith('game:') ? 'block' : 'none';
+  document.getElementById('msg-delete-action').style.display = mine && !activeChat.startsWith('game:') ? 'block' : 'none';
+  ChatExtras.menu(msg,activeChat);
   msgActionMenu.classList.add('visible');
   positionFloatingMenu(msgActionMenu, x, y);
 }
@@ -9373,7 +9402,7 @@ document.addEventListener('contextmenu', e => {
   const tab = e.target.closest('.chat-tab[data-chat-tab]');
   if (tab) {
     const chatKey = tab.dataset.chatTab || '';
-    if (chatKey.startsWith('dm:') || chatKey.startsWith('link:')) {
+    if (/^(room$|community$|dm:|link:|game:)/.test(chatKey)) {
       e.preventDefault();
       e.stopPropagation();
       openTabContextMenu(e.clientX, e.clientY, chatKey);
@@ -9473,7 +9502,26 @@ document.getElementById('text-paste').addEventListener('click', async () => {
   try { if (textMenuMode === 'input') await pasteIntoInput(); } finally { closeTextContextMenu(); }
 });
 
+function syncGameReactions(lobby,reactions) {
+  if(!reactions)return;
+  const key=gameChatKey(lobby);
+  let changed=false;
+  for(const message of chatMessageState().sortedMessagesForChannel(key)){
+    const items=(reactions[message.id]||[]).filter(item=>!isUserBlocked(item.user_id));
+    if(JSON.stringify(message.reactions||[])!==JSON.stringify(items)){message.reactions=items;changed=true;}
+  }
+  if(changed && key===activeChatKey())renderActiveChat();
+}
+
 async function applyReaction(messageId, emoji, chatKey = activeChatKey()) {
+  if(chatKey.startsWith('game:')){
+    const lobby=chatKey.slice(5);
+    try{
+      const result=await apiPost('/api/game_chat.php',{session_id:cfg.sessionId,join_token:cfg.myJoinToken,lobby_code:lobby,action:'reaction',message_id:messageId,emoji});
+      syncGameReactions(lobby,result.reactions);
+    }catch(error){showWarning(error.message);}
+    return;
+  }
   await chatMessageActions().applyReaction(messageId, emoji, chatKey);
 }
 
@@ -12354,6 +12402,7 @@ function renderMemberProfile(profile) {
     || 'Member';
   document.getElementById('member-profile-title').textContent = `${effectiveDisplayName}'s User Profile`;
   document.getElementById('member-profile-display-name').textContent = effectiveDisplayName;
+  document.getElementById('member-profile-chat-status').textContent = profile.chatStatus || '';
   const profileIdentitySubtitle = document.getElementById('member-profile-username');
   if (profileIdentitySubtitle) {
     profileIdentitySubtitle.textContent = '';
@@ -13054,12 +13103,13 @@ async function bootRoom() {
   );
   applyNameplateVisibilityProjection(roomConfig.nameplateVisibilityPreferences || {});
   cfg = roomConfig;
+  ChatExtras.init(cfg);
   // Account-scoped audio preferences require the authenticated room config.
   // Optional audio must never prevent participants or room transport starting.
   try {
     configureChatNotifications();
     chatRuntime?.pokes?.configure({document,userId:cfg.myUserId,warn:showWarning,now:()=>roomServerClock?.serverEpochNow?.()??Date.now(),
-      muted:userId=>Boolean(activeMutedPolicyFor(userId)?.scopes.includes('notices-unread')),
+      muted:userId=>ChatExtras.quiet() || Boolean(activeMutedPolicyFor(userId)?.scopes.includes('notices-unread')),
       request:(action,body={})=>apiPost('/api/chat_poke.php',{...body,action,session_id:cfg.sessionId,join_token:cfg.myJoinToken}),
     });
   } catch (error) {

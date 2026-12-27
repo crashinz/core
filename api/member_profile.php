@@ -33,6 +33,8 @@ try {
     flood_protection_consume($pdo, 'member-profile-read', (int)$viewer['id']);
     $profileLookupAt = hrtime(true);
     $profile = member_profiles_projection($pdo, (int)$viewer['id'], (int)$targetUserId);
+    require_once __DIR__ . '/../includes/chat_extras.php';
+    $profile['chatStatus'] = chat_status_label(chat_statuses($pdo,(int)$viewer['id'],null,(int)$targetUserId)[$targetUserId] ?? null);
     $profileProjectedAt = hrtime(true);
     $profileTiming = [];
     foreach ([

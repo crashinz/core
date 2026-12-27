@@ -49,6 +49,11 @@ if (!defined('CHATSPACE_DB_DRIVER') && is_file(CHATSPACE_CONFIG)) {
 }
 require_once __DIR__ . '/network_privacy.php';
 if (!chatspace_canonical_metadata_bootstrap_enabled()) {
+    try {
+        security_private_storage_root();
+    } catch (Throwable $error) {
+        core_storage_unavailable($error);
+    }
     security_bootstrap();
 }
 
@@ -2160,7 +2165,12 @@ function csrf_input(): string {
 
 if (!chatspace_canonical_metadata_bootstrap_enabled()) {
     require_once __DIR__ . '/site_backup.php';
-    site_backup_runtime_guard();
+    try {
+        core_storage_finish_move();
+        site_backup_runtime_guard();
+    } catch (Throwable $error) {
+        core_storage_unavailable($error);
+    }
     csrf_protect_post();
     runtime_issue_install_server_capture();
 }
@@ -8173,12 +8183,12 @@ function auth_participant(PDO $pdo, int|string $sessionId, ?string $joinToken = 
     $stmt = $pdo->prepare('SELECT * FROM participants WHERE session_id = ? AND join_token = ? LIMIT 1');
     $stmt->execute([$sessionId, $joinToken]);
     $p = $stmt->fetch();
-    if (!$p) json_out(['error' => 'Unauthorized'], 403);
+    if (!$p) json_out(['error' => 'Unauthorized', 'code'=>'ROOM_VISIT_ENDED'], 403);
     $accessRoom = room_access_for_session($pdo, $sessionId);
     if (room_access_is_private($accessRoom)) {
         $accessUser = current_user();
         if (!$accessUser || (int)$accessUser['id'] !== (int)$p['user_id']) json_out(['error'=>'Unauthorized'], 403);
-        room_access_require($pdo, $accessRoom, $accessUser);
+        room_access_require_visit($pdo, $accessRoom, $accessUser, $p);
     }
     return $p;
 }

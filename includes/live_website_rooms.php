@@ -369,10 +369,11 @@ function live_website_rooms_require_import_capacity(PDO $pdo, array $user): void
     }
 }
 
-function live_website_rooms_create(PDO $pdo, array $user, string $url, string $requestedName = '', mixed $password = ''): array
+function live_website_rooms_create(PDO $pdo, array $user, string $url, string $requestedName = '', mixed $password = '', bool $hideDomain = false): array
 {
     security_authorize_outside_content_or_json($pdo, $user, 'live_website_room_create', ['source' => 'live_website_rooms']);
     $passwordHash = room_access_hash($password);
+    if ($hideDomain && !$passwordHash) throw new RoomPasswordException('Set a password to hide the website domain.');
     $target = live_website_rooms_validate_target($url);
     $owns = db_begin_write_transaction($pdo);
     try {
@@ -383,7 +384,7 @@ function live_website_rooms_create(PDO $pdo, array $user, string $url, string $r
         $pdo->prepare('INSERT INTO rooms (public_id,owner_id,name,room_password_hash) VALUES (?,?,?,?)')->execute([$publicId, (int)$user['id'], $name, $passwordHash]);
         $roomId = (int)$pdo->lastInsertId();
         $pdo->prepare('INSERT INTO live_website_rooms (room_id,creator_user_id,target_url,target_host,frame_policy) VALUES (?,?,?,?,?)')->execute([
-            $roomId, (int)$user['id'], $target['url'], $target['host'], $target['framePolicy'],
+            $roomId, (int)$user['id'], $target['url'], $hideDomain ? '' : $target['host'], $target['framePolicy'],
         ]);
         $pdo->prepare('INSERT INTO live_website_room_accounting (user_id,action,room_id) VALUES (?,?,?)')->execute([(int)$user['id'], 'create', $roomId]);
         active_session_for_room($pdo, $roomId);
@@ -434,7 +435,7 @@ function live_website_room_projection(PDO $pdo, int $roomId, int $userId): ?arra
         'roomPublicId' => (string)$row['public_id'],
         'name' => (string)$row['name'],
         'targetUrl' => (string)$row['target_url'],
-        'targetHost' => (string)$row['target_host'],
+        'targetHost' => room_access_host((string)$row['target_url']),
         'framePolicy' => (string)$row['frame_policy'],
         'navigationVersion' => (int)$row['navigation_version'],
         'isOwner' => (int)$row['owner_id'] === $userId,
@@ -467,7 +468,7 @@ function live_website_rooms_navigate(PDO $pdo, array $user, string $sourcePublic
         $destinationPublicId = uuid_v4();
         $pdo->prepare('INSERT INTO rooms (public_id,owner_id,name,room_password_hash) VALUES (?,?,?,?)')->execute([$destinationPublicId, (int)$user['id'], (string)$target['title'], $source['room_password_hash'] ?? null]);
         $destinationRoomId = (int)$pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO live_website_rooms (room_id,creator_user_id,target_url,target_host,frame_policy) VALUES (?,?,?,?,?)')->execute([$destinationRoomId, (int)$user['id'], $target['url'], $target['host'], $target['framePolicy']]);
+        $pdo->prepare('INSERT INTO live_website_rooms (room_id,creator_user_id,target_url,target_host,frame_policy) VALUES (?,?,?,?,?)')->execute([$destinationRoomId, (int)$user['id'], $target['url'], $source['target_host'] === '' ? '' : $target['host'], $target['framePolicy']]);
         active_session_for_room($pdo, $destinationRoomId);
         $expiresAt = gmdate('Y-m-d H:i:s', time() + LIVE_WEBSITE_ROOM_STAY_SECONDS);
         $pdo->prepare('INSERT INTO live_website_navigation_offers (request_id,source_room_id,destination_room_id,creator_user_id,source_navigation_version,expires_at) VALUES (?,?,?,?,?,?)')->execute([$requestId, (int)$source['room_id'], $destinationRoomId, (int)$user['id'], $expectedVersion, $expiresAt]);

@@ -982,24 +982,8 @@ function backup_sqlite_remove_attempt_file(string $path, string $expectedDirecto
 }
 
 function backup_sqlite_activation_directory(): string {
-    if (function_exists('security_private_storage_directory')) {
-        return security_private_storage_directory('database-restore-activation');
-    }
-    $publicRoot = realpath(dirname(__DIR__)) ?: dirname(__DIR__);
-    $base = defined('CHATSPACE_PRIVATE_STORAGE_PATH')
-        ? (string)CHATSPACE_PRIVATE_STORAGE_PATH
-        : dirname($publicRoot) . DIRECTORY_SEPARATOR . 'chatspace-private';
-    $base = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $base), DIRECTORY_SEPARATOR);
-    $isAbsolute = str_starts_with($base, DIRECTORY_SEPARATOR)
-        || preg_match('/^[A-Za-z]:\\\\/', $base) === 1;
-    if ($base === '' || !$isAbsolute) {
-        throw new RuntimeException('Private restore activation storage must use an absolute path.');
-    }
-    $directory = $base . DIRECTORY_SEPARATOR . 'database-restore-activation';
-    if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {
-        throw new RuntimeException('Could not create private restore activation storage.');
-    }
-    return $directory;
+    require_once __DIR__ . '/private_storage.php';
+    return security_private_storage_directory('database-restore-activation');
 }
 
 function backup_sqlite_activation_record_path(): string {

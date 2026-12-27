@@ -119,6 +119,38 @@ const roomLiveWebsiteName = document.getElementById('room-live-website-name');
 const roomLiveWebsiteCreate = document.getElementById('room-live-website-create');
 const roomLiveWebsiteStatus = document.getElementById('room-live-website-status');
 const roomGrid = document.getElementById('room-grid');
+let favoriteRooms = new Set(JSON.parse(roomGrid?.dataset.favorites || '[]'));
+function arrangeFavorites() {
+  const cards = [...(roomGrid?.querySelectorAll('.room-card[data-room-id]') || [])];
+  for (const card of cards) {
+    syncRoomAccessButton(card);
+    const room = card.dataset.roomId;
+    let button = card.querySelector('.room-star');
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn room-star';
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const result = await lobbyApiPost('/api/chat_extras.php', {action:'favorite',room,enabled:!favoriteRooms.has(room)});
+          favoriteRooms = new Set(result.favorites);
+          arrangeFavorites();
+        } catch (error) { alert(error.message); }
+        finally { button.disabled = false; }
+      };
+      card.querySelector('.room-card-actions')?.append(button);
+    }
+    const on = favoriteRooms.has(room);
+    button.textContent = on ? '★' : '☆';
+    button.title = on ? 'Remove from favorites' : 'Add to favorites';
+    button.setAttribute('aria-label',button.title);
+    button.setAttribute('aria-pressed',String(on));
+  }
+  const sorted = [...cards].sort((a,b)=>Number(favoriteRooms.has(b.dataset.roomId))-Number(favoriteRooms.has(a.dataset.roomId)));
+  if (sorted.some((card,i)=>card!==cards[i])) sorted.forEach(card=>roomGrid.append(card));
+}
+arrangeFavorites();
 const lobbyRoomIds = new Set([...document.querySelectorAll('.room-card[data-room-id]')].map(card => card.dataset.roomId));
 let lobbyPollTimer = null;
 let currentImportPreview = null;
@@ -137,7 +169,8 @@ function setRoomCreateTab(tab) {
     const active = tab === panelName;
     panel?.classList.toggle('active', active);
     panel?.querySelectorAll('input, select, textarea, button').forEach(control => {
-      control.disabled = !active;
+      control.disabled = !active || (control.id === 'room-live-hide-domain' && !panel.querySelector('#room-live-website-password')?.value);
+      if (!active && control.matches('.room-secret input')) control.dispatchEvent(new Event('room-mask'));
     });
   });
 }
@@ -204,8 +237,8 @@ function roomVideoPlaceholder(room) {
 
 function roomCardHtml(room) {
   const bg = !room.preview_locked && room.tile_background_url ? ` style="background-image:url('${esc(room.tile_background_url)}')"` : '';
-  const liveDomain = room.live_website_target_host
-    ? `<div class="live-website-room-domain"><span>Live Website</span>${esc(room.live_website_target_host)}</div>`
+  const liveDomain = room.is_live || room.live_website_target_host
+    ? `<div class="live-website-room-domain"><span>Live Website</span>${esc(room.live_website_target_host || '')}</div>`
     : '';
   const edit = room.can_edit
     ? `<button class="btn btn-primary room-edit-open" type="button" data-room-id="${esc(room.public_id)}" data-room-name="${esc(room.name)}" data-can-delete="${room.can_delete ? 'true' : 'false'}" data-room-bg="${esc(room.background_url || '')}" data-room-thumb="${esc(room.thumb_url || '')}" data-room-mime="${esc(room.background_mime || '')}">Edit</button>`
@@ -229,6 +262,7 @@ function roomCardFor(room, animate = false) {
   card.className = `room-card${animate ? ' room-card-entering' : ''}`;
   card.dataset.roomId = room.public_id;
   card.innerHTML = roomCardHtml(room);
+  syncRoomAccessButton(card);
   if (animate) {
     requestAnimationFrame(() => card.classList.add('show'));
     window.setTimeout(() => card.classList.remove('room-card-entering', 'show'), 520);
@@ -239,6 +273,21 @@ function roomCardFor(room, animate = false) {
 function updateRoomCard(card, room) {
   if (!card) return;
   const name = card.querySelector('.room-card-name');
+  let domain = card.querySelector('.live-website-room-domain');
+  if (!room.is_live) domain?.remove();
+  else {
+    if (!domain) {
+      domain = document.createElement('div');
+      domain.className = 'live-website-room-domain';
+      name.after(domain);
+    }
+    const host = room.live_website_target_host || '';
+    if (domain.textContent !== 'Live Website' + host) {
+      const label = document.createElement('span');
+      label.textContent = 'Live Website';
+      domain.replaceChildren(label, document.createTextNode(host));
+    }
+  }
   const count = card.querySelector('.room-card-count');
   const owner = card.querySelector('.room-card-owner');
   const enter = card.querySelector('.room-card-actions a');
@@ -305,7 +354,116 @@ function applyLobbyRooms(rooms = []) {
     else insertRoomCard(room, true);
   });
   removeMissingRoomCards(activeIds);
+  arrangeFavorites();
 }
+
+const accessModal = document.getElementById('room-access-modal');
+const accessForm = document.getElementById('room-access-form');
+const accessField = name => document.getElementById('access-' + name);
+let activeAccess = null;
+function syncRoomAccessButton(card) {
+  const remove = card.querySelector('.room-delete-direct');
+  const button = card.querySelector('.room-access-open');
+  if (!remove) button?.remove();
+  else if (!button) {
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn room-access-open';
+    open.textContent = 'Room access';
+    remove.before(open);
+  }
+}
+function accessNotice(card, message) {
+  let notice = card.querySelector('.access-result');
+  if (!notice) {
+    notice = document.createElement('p');
+    notice.className = 'access-result';
+    notice.setAttribute('role', 'status');
+    card.querySelector('.room-card-actions').after(notice);
+  }
+  notice.textContent = message;
+}
+function updateAccessOptions() {
+  if (!activeAccess) return;
+  const { settings } = activeAccess;
+  const mode = accessField('mode').value;
+  const setting = mode === 'set';
+  const hostOption = settings.live && mode !== 'remove';
+  accessField('mode-row').hidden = !settings.protected;
+  accessField('password-row').hidden = accessField('password').disabled = !setting;
+  accessField('remove-row').hidden = accessField('remove-guests').disabled = !setting;
+  accessField('host-row').hidden = accessField('hide-domain').disabled = !hostOption;
+  if (!setting) {
+    accessField('remove-guests').checked = false;
+    accessField('password').value = '';
+    accessField('password').dispatchEvent(new Event('room-mask'));
+  }
+  accessField('save').disabled = mode === 'keep' && settings.hide_domain === accessField('hide-domain').checked;
+  accessField('hint').textContent = mode === 'remove'
+    ? 'Anyone with room access can enter without a password. The lobby will show the name and preview again.' + (settings.live ? ' The domain will also be visible.' : '')
+    : setting ? 'Guests already here can stay until they leave unless you require them to re-enter now.' : '';
+  accessField('message').textContent = '';
+}
+function closeRoomAccess() {
+  if (accessModal.dataset.popupBusy === 'true') return;
+  activeAccess = null;
+  accessModal.classList.remove('open');
+  accessForm.reset();
+}
+roomGrid?.addEventListener('click', async event => {
+  const button = event.target.closest('.room-access-open');
+  if (!button || activeAccess) return;
+  const card = button.closest('.room-card');
+  const room_public_id = card.dataset.roomId;
+  button.disabled = true;
+  try {
+    const settings = await lobbyApiPost('/api/room_admin.php', {action:'access_read', room_public_id});
+    if (activeAccess || !card.isConnected) return;
+    card.querySelector('.access-result')?.remove();
+    activeAccess = {card, room_public_id, settings};
+    accessForm.reset();
+    accessField('room').textContent = card.querySelector('.room-card-name').textContent;
+    accessField('state').textContent = settings.protected ? 'Password protected' : 'No password required';
+    accessField('mode').value = settings.protected ? 'keep' : 'set';
+    accessField('hide-domain').checked = settings.hide_domain;
+    updateAccessOptions();
+    accessModal.classList.add('open');
+    window.CoreChatPopups.markSaved(accessModal);
+    accessField(settings.protected ? 'mode' : 'password').focus();
+  } catch (error) {
+    accessNotice(card, error.message);
+  } finally { button.disabled = false; }
+});
+accessField('mode')?.addEventListener('change', updateAccessOptions);
+accessField('hide-domain')?.addEventListener('change', updateAccessOptions);
+document.getElementById('room-access-close')?.addEventListener('click', closeRoomAccess);
+document.getElementById('room-access-cancel')?.addEventListener('click', closeRoomAccess);
+accessForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!activeAccess || accessModal.dataset.popupBusy === 'true') return;
+  const {card, room_public_id, settings} = activeAccess;
+  const mode = accessField('mode').value;
+  const remove_guests = mode === 'set' && accessField('remove-guests').checked;
+  const hide_domain = mode !== 'remove' && settings.live && accessField('hide-domain').checked;
+  accessModal.dataset.popupBusy = 'true';
+  accessField('save').disabled = true;
+  try {
+    if (mode === 'remove' && !await window.CoreChatPopups.confirm(accessField('hint').textContent, {title:'Remove room password?', accept:'Remove password'})) return;
+    if (remove_guests && !await window.CoreChatPopups.confirm('Current guests will leave the room and must enter the new password to return. This can interrupt games.', {title:'End guest visits?', accept:'End visits and save'})) return;
+    await lobbyApiPost('/api/room_admin.php', {action:'access_save', room_public_id, revision:settings.revision, mode, hide_domain, remove_guests,
+      password:mode === 'set' ? accessField('password').value : ''});
+    window.CoreChatPopups.markSaved(accessModal);
+    delete accessModal.dataset.popupBusy;
+    closeRoomAccess();
+    accessNotice(card, mode === 'remove' ? 'Room password removed.' : 'Room access updated.');
+    await pollLobbyRooms();
+  } catch (error) {
+    accessField('message').textContent = error.message;
+  } finally {
+    delete accessModal.dataset.popupBusy;
+    if (activeAccess?.card === card) accessField('save').disabled = false;
+  }
+});
 
 async function pollLobbyRooms() {
   clearTimeout(lobbyPollTimer);
@@ -535,6 +693,15 @@ function setLiveWebsiteStatus(message, busy = false) {
     : '';
 }
 
+const livePass = document.getElementById('room-live-website-password');
+const liveHide = document.getElementById('room-live-hide-domain');
+function syncLivePrivacy() {
+  if (!liveHide) return;
+  liveHide.disabled = livePass?.disabled || !livePass?.value;
+  if (liveHide.disabled) liveHide.checked = false;
+}
+livePass?.addEventListener('input', syncLivePrivacy);
+window.addEventListener('pageshow', syncLivePrivacy);
 async function createLiveWebsiteRoom() {
   const url = roomLiveWebsiteUrl?.value.trim() || '';
   const name = roomLiveWebsiteName?.value.trim() || '';
@@ -546,8 +713,10 @@ async function createLiveWebsiteRoom() {
   if (roomLiveWebsiteCreate) roomLiveWebsiteCreate.disabled = true;
   setLiveWebsiteStatus('Checking whether the website can open safely...', true);
   try {
-    const data = await lobbyApiPost('/api/live_website_rooms.php', { action: 'create', url, name, room_password: document.getElementById('room-live-website-password')?.value || '' });
+    const data = await lobbyApiPost('/api/live_website_rooms.php', { action: 'create', url, name, room_password: livePass?.value || '', hide_domain: !!liveHide?.checked });
     if (!data.room?.enterUrl) throw new Error('The Live Website Room was created without an entry URL.');
+    if (livePass) livePass.value = '';
+    syncLivePrivacy();
     setLiveWebsiteStatus(`Opening ${data.room.targetHost || 'website'}...`, true);
     window.location.href = data.room.enterUrl;
   } catch (err) {

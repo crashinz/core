@@ -15,7 +15,7 @@ if ($communityEjection) {
 function lobby_room_rows(PDO $pdo, array $user): array {
     $onlineCutoff = stale_cutoff($pdo);
     $stmt = $pdo->prepare(
-        'SELECT r.*, u.display_name AS owner_name, l.target_host AS live_website_target_host,
+        'SELECT r.*, u.display_name AS owner_name, l.target_host AS live_website_target_host, l.target_url AS live_website_target_url,
             (
               SELECT COUNT(DISTINCT p.user_id)
                 FROM participants p
@@ -63,11 +63,12 @@ function lobby_room_payload(array $room, array $user): array {
         'thumb_url' => $thumbPath !== '' ? media_url($thumbPath) : '',
         'video_without_thumb' => $tileBg === '' && $backgroundPath !== '' && str_starts_with($backgroundMime, 'video/'),
         'live_website_target_host' => (string)($room['live_website_target_host'] ?? ''),
-        'can_refresh_preview' => !empty($room['live_website_target_host']) && ((int)$room['owner_id'] === (int)$user['id'] || live_website_rooms_is_admin($user)),
+        'is_live' => $room['is_live'],
+        'can_refresh_preview' => !$room['preview_locked'] && $room['is_live'] && ((int)$room['owner_id'] === (int)$user['id'] || live_website_rooms_is_admin($user)),
         'is_private' => room_access_is_private($room),
         'preview_locked' => $room['preview_locked'],
         'can_delete' => room_access_can_delete($user, $room),
-        'can_edit' => empty($room['live_website_target_host']) && ((int)$room['owner_id'] === (int)$user['id'] || in_array($user['role'] ?? 'user', ['admin', 'developer'], true)),
+        'can_edit' => !$room['is_live'] && ((int)$room['owner_id'] === (int)$user['id'] || in_array($user['role'] ?? 'user', ['admin', 'developer'], true)),
         'enter_url' => app_url('/chatroom.php?id=' . rawurlencode((string)$room['public_id'])),
     ];
 }

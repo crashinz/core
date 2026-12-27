@@ -498,6 +498,7 @@ export class ChatGameChatService {
                 }
             );
 
+            context.syncReactions?.(lobby,data.reactions);
             this.#pollFailures = 0;
             if (data.typing.length) {
 

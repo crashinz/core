@@ -29,7 +29,7 @@ function admin_settings(PDO $pdo): array {
     foreach (settings_registry_definitions() as $definition) {
         if (!empty($definition['secret']) && $definition['settingKey'] !== null) $secretKeys[(string)$definition['settingKey']] = true;
     }
-    $rows = $pdo->query('SELECT setting_key, value FROM app_settings ORDER BY setting_key ASC')->fetchAll();
+    $rows = $pdo->query('SELECT setting_key, value FROM app_settings WHERE setting_key NOT LIKE \'core_chat.%\' ORDER BY setting_key ASC')->fetchAll();
     $settings = [];
     foreach ($rows as $row) $settings[$row['setting_key']] = isset($secretKeys[$row['setting_key']]) ? '' : $row['value'];
     return $settings;

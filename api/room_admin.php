@@ -49,6 +49,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') json_out(['error' => 'POST required'], 405);
 
+if (in_array($action, ['access_read','access_save'], true)) {
+    if (active_community_ejection($pdo, (int)$user['id'])) json_out(['error'=>'Access denied.'], 403);
+    header('Cache-Control: no-store');
+    try {
+        json_out(room_access_manage($pdo, $user, $body, $action === 'access_save'));
+    } catch (RoomPasswordException $error) {
+        json_out(['error'=>$error->getMessage()], $error->getCode() ?: 400);
+    }
+}
+
 if ($action === 'update') {
     $ctx = room_admin_load_context($pdo, $user, $source, 'manage', !empty($source['session_id']));
     $room = $ctx['room'];

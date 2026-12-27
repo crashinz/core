@@ -189,7 +189,7 @@ export class ChatChannelNavigationService {
         const target =
             this.#validatedChatKey(chatKey);
 
-        this.#clearUnread(target);
+        if (!this.#context?.managesReading) this.#clearUnread(target);
 
         if (target === this.#activeChat) {
             return this.#activeChat;
@@ -218,7 +218,7 @@ export class ChatChannelNavigationService {
      */
     renderActiveChat() {
 
-        this.#clearUnread(this.#activeChat);
+        if (!this.#context?.managesReading) this.#clearUnread(this.#activeChat);
         this.#syncActiveChat();
 
         return this.#activeChat;

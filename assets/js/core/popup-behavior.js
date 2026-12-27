@@ -11,7 +11,7 @@
     }
   }
   const selector = '.modal, .game-start-menu, #media-picker, dialog';
-  const draftIds = new Set(['admin-modal', 'room-edit-modal', 'lobby-room-edit-modal', 'room-effects-modal', 'aura-modal', 'avatar-size-modal', 'webcam-audience-modal', 'message-protection-dialog', 'report-problem-modal', 'p2p-transfer-compose-modal', 'host-warn-modal', 'host-kick-modal', 'community-eject-modal', 'game-mode-modal']);
+  const draftIds = new Set(['chat-status-dialog','admin-modal', 'room-edit-modal', 'lobby-room-edit-modal', 'room-access-modal', 'room-effects-modal', 'aura-modal', 'avatar-size-modal', 'webcam-audience-modal', 'message-protection-dialog', 'report-problem-modal', 'p2p-transfer-compose-modal', 'host-warn-modal', 'host-kick-modal', 'community-eject-modal', 'game-mode-modal']);
   let lastOutsideFocus = null, titleSequence = 0;
   let order = 0, permittedButton = null, suppressOutsideClick = false;
   const visible = el => el.isConnected && !el.hidden && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';

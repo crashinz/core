@@ -11,6 +11,8 @@ header('Cache-Control: no-cache, no-store, must-revalidate');
 $pdo = db();
 $sessionId = resolve_session_id($pdo, $_GET['session_id'] ?? '');
 $participant = auth_participant($pdo, $sessionId, $_GET['join_token'] ?? '');
+require_once __DIR__ . '/../includes/chat_extras.php';
+$viewerId = (int)(current_user()['id'] ?? 0);
 session_write_close();
 
 $mode = (string)($_GET['mode'] ?? 'all');
@@ -47,6 +49,7 @@ if ($presenceWriteDeferred) $response['presence_write_deferred'] = true;
 
 if ($mode === 'presence' || $mode === 'all') {
     $response['participants'] = heartbeat_presence($pdo, $sessionId);
+    if ($viewerId && $viewerId === (int)$participant['user_id']) $response['extras'] = chat_extras_snapshot($pdo,$sessionId,$viewerId);
 }
 
 json_out($response);

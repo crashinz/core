@@ -119,6 +119,45 @@ if (!$frameworkMember && !in_array((int)$participant['id'], $playerIds, true)) {
     json_out(['error' => 'Join or spectate the game to use game chat'], 403);
 }
 
+require_once __DIR__ . '/../includes/chat_extras.php';
+$reactionPrefix = 'core_chat.game.' . substr(hash('sha256',$lobby),0,32) . '.';
+$gameReactions = static function() use ($pdo,$reactionPrefix,$user,$sessionId): array {
+    $profileId = db_driver($pdo)==='mysql' ? 'RIGHT(s.setting_key,36)' : 'substr(s.setting_key,-36)';
+    $offset = strlen($reactionPrefix)+1;
+    $number = db_driver($pdo)==='mysql' ? "CAST(SUBSTRING_INDEX(SUBSTR(s.setting_key,$offset),'.',1) AS UNSIGNED)" : "CAST(substr(s.setting_key,$offset) AS INTEGER)";
+    $q=$pdo->prepare("SELECT s.setting_key,s.value,mp.user_id,p.id AS participant_id,p.display_name
+        FROM app_settings s JOIN member_profiles mp ON mp.public_profile_id=$profileId
+        JOIN participants p ON p.user_id=mp.user_id AND p.session_id=?
+        WHERE s.setting_key LIKE ? AND EXISTS (SELECT 1 FROM game_chat_messages g WHERE g.id=$number) AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+        (b.blocker_user_id=? AND b.blocked_user_id=mp.user_id) OR (b.blocker_user_id=mp.user_id AND b.blocked_user_id=?))
+        ORDER BY s.setting_key LIMIT 1000");
+    $q->execute([$sessionId,$reactionPrefix.'%', $user['id'],$user['id']]);
+    $items=[];
+    foreach ($q as $row) {
+        $id=(int)explode('.',substr($row['setting_key'],strlen($reactionPrefix)),2)[0];
+        $items[$id][]=['emoji'=>$row['value'],'participant_id'=>(int)$row['participant_id'],'user_id'=>(int)$row['user_id'],'display_name'=>$row['display_name']];
+    }
+    return $items;
+};
+if ($_SERVER['REQUEST_METHOD']==='POST' && ($source['action']??'')==='reaction') {
+    $emoji=(string)($source['emoji']??'');
+    $id=(int)($source['message_id']??0);
+    if ($id<1 || !chat_reaction_allowed($pdo,$emoji)) json_out(['error'=>'Reaction required'],400);
+    if ($frameworkMember) {
+        $history=multiplayer_game_rematch_chat_history($pdo,$lobby,(int)$user['id'],$id-1);
+        $found=(int)($history[0]['id']??0)===$id;
+    } else {
+        $q=$pdo->prepare('SELECT 1 FROM game_chat_messages WHERE id=? AND lobby_code=?');
+        $q->execute([$id,$lobby]);
+        $found=(bool)$q->fetchColumn();
+    }
+    if (!$found) json_out(['error'=>'Game message unavailable'],404);
+    $key=$reactionPrefix.$id.'.'.chat_profile_key($pdo,(int)$user['id']);
+    if (app_setting($pdo,$key)===$emoji) $pdo->prepare('DELETE FROM app_settings WHERE setting_key=?')->execute([$key]);
+    else set_app_setting($pdo,$key,$emoji);
+    json_out(['reactions'=>$gameReactions()]);
+}
+
 $messagePayload = function(array $row) use ($pdo, $participant): array {
     $row = message_protection_project_row($row);
     $payload = [
@@ -159,7 +198,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if ($frameworkMember) {
         $messages = multiplayer_game_rematch_chat_history($pdo, $lobby, (int)$user['id'], $since);
         json_out([
-            'messages' => array_map(static function (array $row) use ($messagePayload, $lobby): array {
+            'reactions' => $gameReactions(),
+        'messages' => array_map(static function (array $row) use ($messagePayload, $lobby): array {
                 return $messagePayload($row) + ['chat_lobby_code' => $lobby];
             }, $messages),
             'typing' => [],
@@ -177,6 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     );
     $stmt->execute([$lobby, $since]);
     json_out([
+        'reactions' => $gameReactions(),
         'messages' => array_map($messagePayload, $stmt->fetchAll()),
         'typing' => [],
     ]);

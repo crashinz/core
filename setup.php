@@ -1,10 +1,15 @@
 <?php
 require_once __DIR__ . '/includes/database_backups.php';
-$setupRestoreActivation = backup_sqlite_prebootstrap_activate(
-    isset($_COOKIE['corechat_restore_activation'])
-        ? (string)$_COOKIE['corechat_restore_activation']
-        : null
-);
+require_once __DIR__ . '/includes/private_storage.php';
+try {
+    $setupRestoreActivation = backup_sqlite_prebootstrap_activate(
+        isset($_COOKIE['corechat_restore_activation'])
+            ? (string)$_COOKIE['corechat_restore_activation']
+            : null
+    );
+} catch (Throwable $error) {
+    core_storage_unavailable($error);
+}
 if (is_array($setupRestoreActivation) && ($_GET['complete_restore'] ?? '') === '1') {
     setcookie('corechat_restore_activation', '', [
         'expires' => time() - 3600,
