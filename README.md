@@ -67,9 +67,18 @@ See [INSTALL.md](INSTALL.md) for PHP extension requirements, database options, a
 
 ## CoreChat Desktop
 
-[Download CoreChat Desktop 0.1.14 for Windows x64](https://github.com/crashinz/core/releases/download/desktop-portable-v0.1.14/CoreChat-Desktop-Portable-v0.1.14.zip) · [Release notes](https://github.com/crashinz/core/releases/tag/desktop-portable-v0.1.14)
+**CoreChat Desktop is optional.** You can join a room and chat entirely in your browser. If you prefer to keep the conversation visible while you work, the Windows app can float avatars and a movable chat panel over your desktop. Both views use the same account, rooms and messages.
 
-Use your community's existing rooms and account in a window or keep chat and avatars floating over your desktop. **Catie Clark**, one of the original ChatSpace developers, came up with the entire idea for CoreChat Desktop. The ideas for 3D avatar appearance and tilt, weather and location also came from Catie.
+| In your browser | With CoreChat Desktop for Windows |
+| --- | --- |
+| [![Sunset Lounge in the browser with three avatars, room chat and the people sidebar](assets/images/desktop-guide/browser.png)](assets/images/desktop-guide/browser.png) | [![The same conversation with floating avatars and a movable chat panel over a sample Windows desktop](assets/images/desktop-guide/desktop.png)](assets/images/desktop-guide/desktop.png) |
+| The room background, people list and chat share one window. | Hide the website and adjust the chat panel’s position and transparency. |
+
+Select either screenshot to enlarge it. Both show a sample room with fictional accounts. The Desktop example uses a simulated Windows background.
+
+[**Catie Clark**](https://github.com/catiexlyra), one of the original ChatSpace developers, came up with the entire idea for CoreChat Desktop. She also proposed 3D avatar appearance and tilt, weather and location.
+
+[Download CoreChat Desktop 0.1.14 for Windows x64](https://github.com/crashinz/core/releases/download/desktop-portable-v0.1.14/CoreChat-Desktop-Portable-v0.1.14.zip) · [Release notes](https://github.com/crashinz/core/releases/tag/desktop-portable-v0.1.14)
 
 ### 1. Extract the ZIP and add your community
 

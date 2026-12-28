@@ -4,7 +4,7 @@ Added the [illustrated Windows guide](README.md#corechat-desktop) and portable d
 
 Rooms now include shared 3D appearance, tilt, idle movement, soft shadows and optional city weather. Each viewer can adjust avatar positions locally and choose whether to display effects and weather.
 
-Catie Clark originated the entire CoreChat Desktop concept and the ideas for 3D avatar appearance and tilt, weather and location.
+[Catie Clark](https://github.com/catiexlyra) originated the entire CoreChat Desktop concept and the ideas for 3D avatar appearance and tilt, weather and location.
 
 ## 2026-12-27 — Room passwords and privacy
 
