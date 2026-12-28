@@ -1,7 +1,7 @@
 import {createRollingBallArt} from './ball-art.js';
 // Solo practice editing and named libraries. The server validates every loaded table.
 export function installPractice(api){
- const $=s=>document.querySelector(s),canvas=api.canvas,holes=[[82,77],[596,66],[1110,77],[82,598],[596,609],[1110,598]],radius=15.5;
+ const $=s=>document.querySelector(s),canvas=api.canvas,holes=api.pockets,radius=15.5;
  let draft=null,selected=0,drag=null,version='',baseVersion='',saved=[],shared=[],canManage=false,csrf='',busy=false,ready=false,request=0,lastDeleted=null;
  const previewArt=createRollingBallArt(api.colors,{fixedOrientation:true});
  const live=()=>api.network(),solo=()=>live()?.state?.settings?.tableMode==='solo';

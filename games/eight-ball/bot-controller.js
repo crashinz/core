@@ -32,7 +32,7 @@ export function createPoolBotController({snapshot,submit,showStatus,WorkerClass=
     }
     if(task.pendingShot){ready({type:'result',engine:task.engine,action:'shot',payload:task.pendingShot,reason:'announced-shot'});return;}
     try{
-      active.worker=new WorkerClass(new URL('./bot-worker.js?v=e2fbc35bff9d',import.meta.url),{type:'module'});
+      active.worker=new WorkerClass(new URL('./bot-worker.js?v=b540148645b8',import.meta.url),{type:'module'});
       active.timeout=setTimeout(()=>fail(active,'The Pool bot took too long. Retry this turn.'),task.difficulty==='expert'?35000:14000);
       active.worker.onerror=e=>{e?.preventDefault?.();fail(active,'The Pool bot could not load. Check your connection, then retry.');};
       active.worker.onmessage=({data})=>ready(data);active.worker.postMessage({type:'search',task:{...task,searchBudgetMs:task.remainingMs==null?task.searchBudgetMs:Math.max(100,Math.min(task.searchBudgetMs??30000,task.remainingMs-(performance.now()-active.started)-6500))}});

@@ -39,7 +39,11 @@ export function cushion(b,n,p=defaults){
   b.vx=c*vx-s*vy;b.vy=s*vx+c*vy;b.wx=c*wx-s*wy;b.wy=s*wx+c*wy;b.wz=wz;
 }
 export function strike(b,angle,speed,spin,p=defaults){
-  init(b);const top=-spin.y*.7,side=spin.x*.7;
+  init(b);
+  // Ease draw on gentle strokes so the cue ball can travel before
+  // backspin wears off. Firm strokes retain the full tip offset.
+  const draw=spin.y>0 ? 1-.55*Math.pow(Math.min(1,Math.max(0,(760-speed)/360)),1.6) : 1;
+  const top=-spin.y*.7*draw,side=spin.x*.7;
   // Horizontal impulse on a uniform solid sphere: omega = 5/(2R) v * offset/R.
   // UI limits cue-tip offsets to 70% of radius. No elevated-cue masse/jump model.
   b.vx=Math.cos(angle)*speed;b.vy=Math.sin(angle)*speed;

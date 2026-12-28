@@ -11,14 +11,15 @@ final class EightBallPhysics
     // Rolling loss matches the independently calibrated browser motion model.
     public const R=15.5, M=.17, G=4291.338582677166, US=.2, UR=.0105;
     private static float $radius=15.5;
-    public const HOLES=[[82,77],[596,66],[1110,77],[82,598],[596,609],[1110,598]];
-    // Same widened corner mouths/jaws as the browser; unchanged centers/capture radius.
-    public const RAILS=[[122.392,85,569,85],[631,85,1070.608,85],[122.392,590,569,590],[631,590,1070.608,590],[83,125.014,83,549.986],[1110,125.014,1110,549.986],[122.392,85,101.289,64.303],[569,85,575,64],[631,85,625,64],[1070.608,85,1091.711,64.303],[122.392,590,101.289,610.697],[569,590,575,614],[631,590,625,614],[1070.608,590,1091.711,610.697],[83,125.014,63.304,105.697],[83,549.986,63.304,569.303],[1110,125.014,1129.696,105.697],[1110,549.986,1129.696,569.303]];
+    public const HOLES=[[82,77],[600,66],[1110,77],[82,598],[600,609],[1110,598]];
+    // Match the browser's corner mouths and mirrored side jaws.
+    public const RAILS=[[122.392,85,569,85],[631,85,1070.608,85],[122.392,590,569,590],[631,590,1070.608,590],[83,125.014,83,549.986],[1110,125.014,1110,549.986],[122.392,85,101.289,64.303],[569,85,575,64],[631,85,625,64],[1070.608,85,1091.711,64.303],[122.392,590,101.289,610.697],[569,590,575,611],[631,590,625,611],[1070.608,590,1091.711,610.697],[83,125.014,63.304,105.697],[83,549.986,63.304,569.303],[1110,125.014,1129.696,105.697],[1110,549.986,1129.696,569.303]];
     /** Shared approved power curve; match games/eight-ball/table.js. */
     public static function speed(float $power): float {
         $p=max(5,min(100,is_finite($power)?$power:5));
+        // Short-roll fit with a matching slope at 24% (table.js).
+        if($p<24){$t=($p-5)/19;return 62+$t*(304+$t*(58-83*$t));}
         $base=125+9*$p+1055*(max(0,$p-45)/55)**2;
-        if($p<20){$t=($p-5)/15;return $base-108*(1-$t*$t*(3-2*$t));}
         $knots=[[5,1],[35,1],[50,1.38],[65,1.28],[100,1.25]];
         for($i=1;$i<count($knots);$i++) {
             [$hi,$b]=$knots[$i];[$lo,$a]=$knots[$i-1];
@@ -46,7 +47,9 @@ final class EightBallPhysics
         }
     }
     public static function strike(object $b,float $angle,float $speed,array $spin): void {
-        $top=-$spin['y']*.7;$side=$spin['x']*.7;$b->vx=cos($angle)*$speed;$b->vy=sin($angle)*$speed;
+        // Match the gentle-stroke draw response in motion.js.
+        $draw=$spin['y']>0 ? 1-.55*min(1,max(0,(760-$speed)/360))**1.6 : 1;
+        $top=-$spin['y']*.7*$draw;$side=$spin['x']*.7;$b->vx=cos($angle)*$speed;$b->vy=sin($angle)*$speed;
         $b->wx=-sin($angle)*$speed*2.5*$top/self::$radius;$b->wy=cos($angle)*$speed*2.5*$top/self::$radius;$b->wz=-$speed*2.5*$side/self::$radius;
     }
     public static function cushion(object $b,array $n): void {

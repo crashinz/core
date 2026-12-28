@@ -4,8 +4,8 @@ import {drawPlacementHint} from './placement-hint.js';
 import {createRollingBallArt,roll} from './ball-art.js';
 import {shotFrames,sampleShot} from './playback.js';
 import {createPoolAudio} from './audio.js?v=0905101bc65c';
-import {installPractice} from './practice.js';
-import {holes as pockets,railPolygons,aimBoundary} from './table.js?v=f37c53619037';
+import {installPractice} from './practice.js?v=f18ef6cfe30e';
+import {holes as pockets,railPolygons,aimBoundary} from './table.js?v=2e7e3b26e517';
 (() => {
 const $=s=>document.querySelector(s), canvas=$('#table'), ctx=canvas.getContext('2d');
 let R=15.5,practice=null;
@@ -494,6 +494,6 @@ parent.postMessage({type:'pool-ready'},location.origin);
 window.CoreChatPoolPlayback={isActive:()=>!!playback||moving||pendingShots.length>0};
 window.poolPreview={state:()=>({placement:placement?{mode:placement.mode,x:placement.x,y:placement.y,valid:placement.valid}:null,angle,power,cue:cues[cueIndex].name,activePlayer,playerCues:playerCues.map(i=>cues[i].name),moving,shot,playbackTime:playback?.time??null,replaying:!!playback?.replay,replayRate:playback?.rate??null,queuedShots:pendingShots.length,spin:{...spin},layout,returned:[...returned],balls:balls.map(b=>({...b})),keys:[...keys],panel:activePanel?.id||null,pull:gesture?.type==='pull'?gesture.pull:0})};
 new ResizeObserver(()=>parent.postMessage({type:'pool-height',height:Math.ceil($('.game-shell').getBoundingClientRect().height)},location.origin)).observe($('.game-shell'));
-practice=installPractice({canvas,colors,network:()=>network,balls:()=>balls,point,canAct,post:postAction,setup:()=>({angle,power,spin:{...spin}}),update:updateUI,restore:settledNetwork,open:openPanel,close:closePanel,cancelGesture});
+practice=installPractice({canvas,colors,pockets,network:()=>network,balls:()=>balls,point,canAct,post:postAction,setup:()=>({angle,power,spin:{...spin}}),update:updateUI,restore:settledNetwork,open:openPanel,close:closePanel,cancelGesture});
 buildCues();updateUI();resizeCanvas();requestAnimationFrame(loop);
 })();

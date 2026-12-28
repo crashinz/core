@@ -1,15 +1,15 @@
 // Original preview scheduler/geometry. Collision and motion models are attributed
 // in their respective modules. These custom pockets are not a measured real table.
 import {collide,resolveCluster} from './collision.js?v=910895a35ea7';
-import {defaults,phase,advance,cushion,init,strike} from './motion.js';
+import {defaults,phase,advance,cushion,init,strike} from './motion.js?v=fafa724abc5d';
 export {strike};
-// Owner-approved mobile-reference power curve. Gentle shots blend into the established curve at 20%; smooth gain anchors strengthen medium/high power. Cue cosmetics
-// all share this curve. Keep EightBallPhysics::speed in sync.
+// All cues use the same launch curve. Keep EightBallPhysics::speed in sync.
 export function shotSpeed(power){
  const p=Math.max(5,Math.min(100,Number.isFinite(power)?power:5));
+ // Fit short rolls with a cubic from (5,62) to (24,341). The end
+ // slope matches the next segment at 9 speed units per power point.
+ if(p<24){const t=(p-5)/19;return 62+t*(304+t*(58-83*t));}
  const base=125+9*p+1055*Math.pow(Math.max(0,p-45)/55,2);
- // Remove the old minimum-speed floor without changing power >=20.
- if(p<20){const t=(p-5)/15;return base-108*(1-t*t*(3-2*t));}
  const knots=[[5,1],[35,1],[50,1.38],[65,1.28],[100,1.25]];
  for(let i=1;i<knots.length;i++){
   const [hi,b]=knots[i],[lo,a]=knots[i-1];
@@ -18,10 +18,10 @@ export function shotSpeed(power){
  return base*1.25;
 }
 
-export const holes=[[82,77],[596,66],[1110,77],[82,598],[596,609],[1110,598]];
+export const holes=[[82,77],[600,66],[1110,77],[82,598],[600,609],[1110,598]];
 // Corner mouths follow the owner-approved Android reference proportions (~1.8 ball diameters).
-// Straight cloth bounds, side pockets, pocket centers and capture radius are unchanged.
-export const rails=[[122.392,85,569,85],[631,85,1070.608,85],[122.392,590,569,590],[631,590,1070.608,590],[83,125.014,83,549.986],[1110,125.014,1110,549.986],[122.392,85,101.289,64.303],[569,85,575,64],[631,85,625,64],[1070.608,85,1091.711,64.303],[122.392,590,101.289,610.697],[569,590,575,614],[631,590,625,614],[1070.608,590,1091.711,610.697],[83,125.014,63.304,105.697],[83,549.986,63.304,569.303],[1110,125.014,1129.696,105.697],[1110,549.986,1129.696,569.303]];
+// Both side mouths span x=569..631 and mirror about the horizontal centerline.
+export const rails=[[122.392,85,569,85],[631,85,1070.608,85],[122.392,590,569,590],[631,590,1070.608,590],[83,125.014,83,549.986],[1110,125.014,1110,549.986],[122.392,85,101.289,64.303],[569,85,575,64],[631,85,625,64],[1070.608,85,1091.711,64.303],[122.392,590,101.289,610.697],[569,590,575,611],[631,590,625,611],[1070.608,590,1091.711,610.697],[83,125.014,63.304,105.697],[83,549.986,63.304,569.303],[1110,125.014,1129.696,105.697],[1110,549.986,1129.696,569.303]];
 // Visible cushions are built from the same straight and angled collision segments.
 export const railPolygons=[[0,6,7],[1,8,9],[2,10,11],[3,12,13],[4,14,15],[5,16,17]].map(([main,a,b])=>[rails[a].slice(2),rails[main].slice(0,2),rails[main].slice(2),rails[b].slice(2)]);
 // Geometric first boundary for the guide; independent of shot power and spin.

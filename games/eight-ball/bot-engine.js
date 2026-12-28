@@ -1,5 +1,5 @@
 // Pool bots choose inputs only. The server remains the owner of every outcome.
-import {step, moving, strike, shotSpeed, holes} from './table.js?v=f37c53619037';
+import {step, moving, strike, shotSpeed, holes} from './table.js?v=2e7e3b26e517';
 export const ENGINE = 'corechat-pool-search-1';
 export const profiles = Object.freeze({
   easy: {ms:600, simulations:90, banks:0, combinations:false, position:false, error:1.65},
@@ -38,7 +38,7 @@ function bouncePath(start,end,walls){
   let a=start,dir=unit(a,image);const path=[];
   for(const w of walls){const v=dir[w.axis];if(Math.abs(v)<1e-9)return null;const t=(w.at-a[w.axis])/v;if(t<=.1)return null;
     const b={x:a.x+dir.x*t,y:a.y+dir.y*t},other=w.axis==='x'?'y':'x';
-    if(b[other]<w.lo+38||b[other]>w.hi-38||(w.axis==='y'&&Math.abs(b.x-596)<43))return null;
+    if(b[other]<w.lo+38||b[other]>w.hi-38||(w.axis==='y'&&Math.abs(b.x-holes[1][0])<43))return null;
     path.push(b);a=b;dir={...dir,[w.axis]:-dir[w.axis]};
   }
   if(dot(dir,unit(a,end))<.999)return null;
@@ -215,7 +215,7 @@ export function railGoals(s){
    const seeds=[];for(const a of angles){
     const u0={x:Math.cos(a),y:Math.sin(a)},t=(w.at-cue[w.axis])/u0[w.axis];if(!(t>1))continue;
     const p={x:cue.x+u0.x*t,y:cue.y+u0.y*t},other=w.axis==='x'?'y':'x';
-    if(p[other]<w.lo+38||p[other]>w.hi-38||w.axis==='y'&&Math.abs(p.x-596)<43||!clear(cue,p,s.balls,[0],r))continue;
+    if(p[other]<w.lo+38||p[other]>w.hi-38||w.axis==='y'&&Math.abs(p.x-holes[1][0])<43||!clear(cue,p,s.balls,[0],r))continue;
     if(!seeds.some(x=>Math.abs(x-a)<.01))seeds.push(a);
    }
    if(!seeds.length)continue;

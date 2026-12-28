@@ -1,3 +1,7 @@
+## Pool shot control
+
+Soft shots have a smoother power response. Backspin on lighter strokes lets the cue ball travel farther before stopping. Both side pockets now line up with their cushion openings and have matching jaw angles.
+
 ## Private SQLite storage
 
 New SQLite installations store live data outside the web root. Existing Setup databases move there automatically on first use with a verified private backup. Setup, chat and restore share the same database location.

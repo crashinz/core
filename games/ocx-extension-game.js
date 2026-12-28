@@ -1,7 +1,7 @@
 import { botAvatarOptions } from "./bot-avatar-options.js?v=20260925-reference5";
 import { createFrozenReviewPlayback } from "./frozen-review-playback.js";
 import { appendAceyMove, aceyMoveAnimating } from "./acey-deucy-motion.js?v=1e269499c30e";
-import { createPoolBotController } from "./eight-ball/bot-controller.js?v=afe76977d3c6";
+import { createPoolBotController } from "./eight-ball/bot-controller.js?v=e3530247413c";
 import { createAceyDeucyBotController } from "./acey-deucy-bot-controller.js?v=a16519af3c5b";
 import { createNestedFourBotController } from "./nested-four-bot-controller.js?v=c541ed8907b2";
 import { createChineseCheckersBotController } from "./chinese-checkers-bot-controller.js?v=c1460ca5a716";
