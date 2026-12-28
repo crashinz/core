@@ -1,3 +1,7 @@
+## Color Rush
+
+Color Rush appears in the game menu, Practice, recordings and Game Review. The game keeps its numeric room key. Finish existing four-color card games before updating and use the matching Game Review pack. Earlier snapshots remain in their original storage folder.
+
 ## 2026-12-27 — CoreChat Desktop and avatar settings
 
 Added the [illustrated Windows guide](README.md#corechat-desktop) and portable download. CoreChat Desktop checks public releases directly and keeps soft shadows visible in transparent mode.
