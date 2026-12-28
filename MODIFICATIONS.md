@@ -1,3 +1,11 @@
+## 2026-12-27 — CoreChat Desktop and avatar settings
+
+Added the [illustrated Windows guide](README.md#corechat-desktop) and portable download. CoreChat Desktop checks public releases directly and keeps soft shadows visible in transparent mode.
+
+Rooms now include shared 3D appearance, tilt, idle movement, soft shadows and optional city weather. Each viewer can adjust avatar positions locally and choose whether to display effects and weather.
+
+Catie Clark originated the entire CoreChat Desktop concept and the ideas for 3D avatar appearance and tilt, weather and location.
+
 ## 2026-12-27 — Room passwords and privacy
 
 Room owners and admins can add, change or remove passwords from the lobby or from Room Access directly below Edit Room in chat. Changing a password requires it on the next visit. Owners and admins can also ask current guests to enter the new password immediately.

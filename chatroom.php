@@ -1578,5 +1578,17 @@ $roomAssetVersion = static function (string $path): string {
 <script src="<?= e($roomAssetVersion('/assets/js/room-access.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/room.js')) ?>"></script>
 <?php if ($canvasAvailable): ?><script type="module" src="<?= e($roomAssetVersion('/extensions/canvas/assets/canvas.js')) ?>"></script><?php endif; ?>
+<?php
+$aaBootstrap = __DIR__ . '/includes/avatar_pose_bootstrap.php';
+if (is_readable($aaBootstrap)) {
+    $aaOutputLevel = ob_get_level();
+    ob_start();
+    try { include $aaBootstrap; $aaMarkup = ob_get_clean(); echo $aaMarkup; }
+    catch (Throwable $aaError) {
+        while (ob_get_level() > $aaOutputLevel) ob_end_clean();
+        error_log('Optional avatar appearance is unavailable; normal chat continues.');
+    }
+}
+?>
 </body>
 </html>
