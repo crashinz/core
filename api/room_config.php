@@ -16,6 +16,7 @@ if (!$room) json_out(['error' => 'Room not found'], 404);
 
 $session = active_session_for_room($pdo, (int)$room['id']);
 $participant = participant_for_user($pdo, (int)$session['id'], $user);
+$windowId = room_window_enter($pdo, $participant, (string)($_SERVER['HTTP_X_CORECHAT_PREVIOUS'] ?? ''));
 room_access_remember_visit($room, $user, $participant);
 $authorContext = author_context_for_participant($pdo, (int)$session['id'], $participant);
 touch_participant_presence($pdo, $participant, 1);
@@ -456,6 +457,8 @@ $roomConfig = [
     'myParticipantId' => (int)$participant['id'],
     'myUserId' => (int)$user['id'],
     'myJoinToken' => $participant['join_token'],
+    'windowId' => $windowId,
+    'multipleWindows' => room_window_state((int)$user['id'], static fn($s) => count($s['windows']) > 1),
     'lastEventId' => $lastEventId,
     'transport' => transport_policy_projection($pdo),
     'participants' => $participants,
@@ -519,7 +522,7 @@ $roomConfig = [
     'avatarVisibilityPreferences' => avatar_visibility_preferences($pdo, (int)$user['id']),
     'nameplateVisibilityPreferences' => nameplate_visibility_preferences($pdo, (int)$user['id']),
     'p2pAvatarPolicy' => p2p_avatar_policy($pdo, true),
-    'p2pTransferPolicy' => p2p_transfer_policy($pdo),
+    'p2pTransferPolicy' => p2p_transfer_account_policy($pdo, (int)$user['id']),
     'serverMediaPolicy' => server_media_policy($pdo),
     'backgroundPath' => $room['background_path'],
     'backgroundMime' => $room['background_mime'],

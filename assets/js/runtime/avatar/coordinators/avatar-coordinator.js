@@ -131,6 +131,7 @@ export class AvatarCoordinator {
      * @type {Map<string, Object>}
      */
     #relationshipGroupAnchors = new Map();
+    #pairPlacements = new WeakMap();
 
     /**
      * Latest authoritative movement event id keyed by relationship id.
@@ -2602,15 +2603,10 @@ export class AvatarCoordinator {
             this.#context?.positionAvatar?.(member);
         });
 
-        if (normalMembers.length && changed.length) {
-            const firstNormal = normalMembers[0].participant;
-            this.#relationshipGroupAnchors.set(
-                presentation.relationshipId,
-                Object.freeze({
-                    x: Number(firstNormal.position_x || 0),
-                    y: Number(firstNormal.position_y || 0)
-                })
-            );
+        if (groupAnchor && changed.length) {
+            // Only movement/configuration changes the preferred anchor. A
+            // temporary canvas may barely fit the group during a view switch.
+            this.#relationshipGroupAnchors.set(presentation.relationshipId, groupAnchor);
         }
 
         this.#lifecycleOperationCount += 1;
@@ -2892,10 +2888,19 @@ export class AvatarCoordinator {
         const targetDimensions =
             this.#renderedDimensions(target);
 
+        // Keep a pair's requested position separate from the last fitted
+        // result. An explicit move on either axis replaces that axis's anchor.
+        const last = this.#pairPlacements.get(target);
+        const samePair = last && last.id === relationship?.id && last.partner === initiator.id;
+        const anchor = {
+            x: samePair && target.position_x === last.x ? last.anchor.x : target.position_x,
+            y: samePair && target.position_y === last.y ? last.anchor.y : target.position_y
+        };
         const changed =
             this.#layout.applyRelationshipLayout({
                 initiator,
                 target,
+                anchor,
                 stageWidth: stageSize.width,
                 stageHeight: stageSize.height,
                 initiatorDimensions,
@@ -2908,6 +2913,12 @@ export class AvatarCoordinator {
                 locked: Boolean(this.#context?.isLayoutLocked?.())
             });
 
+        if (changed.includes(target)) {
+            this.#pairPlacements.set(target, {
+                id: relationship?.id, partner: initiator.id, anchor,
+                x: target.position_x, y: target.position_y
+            });
+        }
         changed.forEach(participant => {
             this.#context?.positionAvatar?.(participant);
         });
@@ -2996,6 +3007,7 @@ export class AvatarCoordinator {
         const participants = Array.from(ids)
             .map(participantId => this.#participant(participantId))
             .filter(Boolean);
+        participants.forEach(participant => this.#pairPlacements.delete(participant));
         const occupiedParticipants = Array.from(this.#participants.values())
             .filter(participant => participant && !participant.exiting);
         const stageSize = this.#stageSize();

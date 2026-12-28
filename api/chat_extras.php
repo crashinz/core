@@ -11,6 +11,10 @@ $uid = (int)$user['id'];
 $pdo = db();
 $body = input_json();
 $action = $body['action'] ?? '';
+if ($action === 'exit-window') {
+    room_window_leave($pdo, $uid, (string)($body['window_id'] ?? ''));
+    json_out(['ok'=>true]);
+}
 if ($action === 'favorite') {
     $q = $pdo->prepare('SELECT public_id FROM rooms WHERE public_id=?');
     $q->execute([(string)($body['room'] ?? '')]);
@@ -28,6 +32,11 @@ try {
     json_out(['error'=>'Room unavailable'],403);
 }
 if ((int)$person['user_id'] !== $uid) json_out(['error'=>'Room access required'],403);
+if ($action === 'message-attention') {
+    $key = (string)($body['key'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/D', $key)) json_out(['error'=>'Invalid message reference'],400);
+    json_out(room_window_alert($uid, (string)($body['window_id'] ?? ''), $key, !empty($body['read'])));
+}
 if ($action === 'status') {
     $mode = $body['mode'] ?? '';
     $text = trim((string)($body['text'] ?? ''));

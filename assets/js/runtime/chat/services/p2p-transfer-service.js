@@ -1,5 +1,5 @@
 import {IncrementalSha256, crc32Start, crc32Update, crc32Finish, safeRelativeZipPaths, storedZipSize, buildStoredZip} from './p2p-transfer-primitives.js';
-import {P2PLocalTransferStorage} from './p2p-local-transfer-storage.js?v=20260913-server-clock';
+import {P2PLocalTransferStorage} from './p2p-local-transfer-storage.js?v=durable-offset-1';
 import {serverEpochNow, serverDeadlineExpired} from '../../../core/animation-server-clock.js?v=20260913-r2';
 
 /******************************************************************************
@@ -47,8 +47,8 @@ export class P2PTransferService {
     const pollInterval = /^(localhost|127(?:\.\d+){3})$/i.test(globalThis.location?.hostname || '') ? 5000 : 1500;
     this.#localStorage.initialize(accountId)
       .then(() => this.#restoreDurableStates())
-      .catch(error => this.#status(null, 'storage-unavailable', error.message));
-    this.#pollWithBackoff();
+      .catch(error => this.#status(null, 'storage-unavailable', error.message))
+      .then(() => this.#pollWithBackoff());
     this.#timer = this.#context?.setInterval?.(() => {
       this.#pollWithBackoff();
     }, pollInterval) || setInterval(() => this.#pollWithBackoff(), pollInterval);
@@ -77,6 +77,13 @@ export class P2PTransferService {
     this.#pendingSignalAcks.clear();
     Promise.all([...this.#completedOutputs.values()].map(release => release()))
       .finally(() => this.#localStorage.destroy()).catch(() => {});
+  }
+
+  disconnectParticipant(id) {
+    for (const peer of this.#peers.values()) {
+      const other = peer.offer.actorIsSender ? peer.offer.recipient : peer.offer.sender;
+      if (Number(other?.participantId) === Number(id)) this.#closePeer(peer, 'blocked');
+    }
   }
 
   async explicitLogout() {
@@ -332,7 +339,7 @@ export class P2PTransferService {
     const state = this.#resumeStates.get(offerId) || await this.#restoreOneState(offerId);
     const selected = Array.from(files || []);
     if (!offer || !state || state.role !== 'sender' || selected.length !== Number(offer.fileCount)) {
-      throw new Error('Choose the exact original file or folder selection.');
+      throw new Error(!state ? 'Original transfer data is missing on this device. Return to the sending device or cancel and send again.' : 'Choose the exact original file or folder selection.');
     }
     const paths = safeRelativeZipPaths(selected.map(file => file.webkitRelativePath || file.relativePath || file.name));
     const expected = Array.isArray(state.sourceIdentities) ? state.sourceIdentities : [];
@@ -357,7 +364,10 @@ export class P2PTransferService {
     if (aggregate !== state.contentSha256) throw new Error('The selected sources do not match the accepted transfer manifest.');
     this.#sources.set(offerId, {files: sources, contentSha256: aggregate});
     await this.#saveDurableState(offerId);
-    if (offer.status === 'accepted') await this.#beginSender(offer);
+    if (offer.status === 'accepted') {
+      await this.#beginSender(offer);
+      this.#status(offer, 'connecting', 'Original files verified. Connecting…');
+    }
     else this.#status(offer, 'resumable', 'Original sources verified. Waiting for the recipient resume request.');
     return offer;
   }
@@ -390,6 +400,8 @@ export class P2PTransferService {
       const config = this.#context?.getConfig?.() || {};
       if (!Number(config.myUserId || config.userId || 0)) return;
       const data = await this.#context.apiGet('/api/p2p_transfer.php');
+      if (this.#destroyed) return;
+      if (data.policy) this.#context.onPolicy?.(data.policy, data.serverMediaPolicy);
       const validDurableIds = [];
       const seenOfferIds = new Set();
       for (const offer of data.offers || []) {
@@ -418,6 +430,15 @@ export class P2PTransferService {
           await this.#saveDurableState(offer.id);
         }
         const activePeer = this.#peers.get(offer.id);
+        if (!activePeer && ['accepted','connecting','transferring','paused'].includes(offer.status)) {
+          const directLost = state?.storageMode?.startsWith('direct') && !state.directLive;
+          if (!state || directLost) {
+            this.#status(offer, 'restart-required', directLost
+              ? 'Direct downloads cannot resume after closing the page. Cancel and send again.'
+              : 'Transfer data is missing here. Return to the original device or cancel and send again.');
+            continue;
+          }
+        }
         if (offer.actorIsSender && offer.status === 'accepted' && offer.authorization && activePeer?.previewOnly) {
           this.#closePeer(activePeer, 'preview-finished', true);
         }
@@ -426,6 +447,7 @@ export class P2PTransferService {
           else {
             this.#status(offer, 'resume-source-required', 'Choose the original file or folder again to continue this accepted transfer.');
             this.#context?.onReselectRequired?.(offer);
+            continue;
           }
         }
         if (!offer.actorIsSender && offer.authorization && !this.#peers.has(offer.id)
@@ -485,10 +507,18 @@ export class P2PTransferService {
       offer = this.#offers.get(offerId);
     }
     if (!offer || !offer.authorization) return false;
+    // An unrelated login must leave signals for the device holding the transfer.
+    if (offer.status !== 'offered' && !this.#peers.has(offerId) && !this.#resumeStates.has(offerId)) return false;
     if (signal.type === 'resume-request') {
       if (!offer.actorIsSender || !data.resumeAuthorization) return false;
       const source = this.#sources.get(offerId);
       const state = this.#resumeStates.get(offerId);
+      // A restored sender may still be waiting for the user to reselect the source.
+      // Never fail or acknowledge a resume request on another signed-in device.
+      if (!state || !source) {
+        if (state?.role === 'sender') this.#context?.onReselectRequired?.(offer);
+        return false;
+      }
       const resumeOffset = Number(data.resumeOffset);
       if (!source || !state || !Array.isArray(source.files)
         || source.files.some(entry => !(entry.file instanceof File) || entry.identity !== this.#fileIdentity(entry.file))
@@ -630,7 +660,10 @@ export class P2PTransferService {
     if (!resumeAuthorization) offer = await this.#update(offer.id, 'connecting');
     const existing = this.#peers.get(offer.id);
     if (existing) this.#closePeer(existing, 'retry', true);
-    const peer = this.#createPeer(offer, resumeAuthorization || offer.authorization, true, resumeOffset, Boolean(resumeAuthorization), false);
+    // Resume verification binds the source and offset. Peer negotiation
+    // still requires the separate transfer authorization returned by the server.
+    if (!offer.authorization) throw new Error('The transfer authorization is unavailable.');
+    const peer = this.#createPeer(offer, offer.authorization, true, resumeOffset, Boolean(resumeAuthorization), false);
     peer.source = source;
     peer.contentSha256 = source.contentSha256;
     const channel = peer.pc.createDataChannel('corechat-transfer-v1', {ordered: true});
@@ -726,7 +759,13 @@ export class P2PTransferService {
         .then(() => this.#receive(peer, event.data))
         .catch(error => this.#fail(peer, error));
     };
-    channel.onerror = () => this.#recover(peer, new Error('Direct connection could not be established.'));
+    const interrupted = () => {
+      if (peer.closed || peer.completed || peer.previewOnly) return;
+      // Drain already delivered chunks before requesting an exact continuation.
+      peer.receiveQueue.then(() => this.#recover(peer, new Error('Connection interrupted.')));
+    };
+    channel.onclose = interrupted;
+    channel.onerror = () => peer.previewOnly ? this.#fail(peer, new Error('Preview interrupted.')) : interrupted();
   }
 
   #connectionEstablished(peer) {
@@ -916,6 +955,7 @@ export class P2PTransferService {
 
   async #receive(peer, payload) {
     if (peer.previewOnly) return await this.#receivePreview(peer, payload);
+    if (peer.closed) return;
     if (typeof payload === 'string') {
       if (payload.length > 65536) throw new Error('The transfer control message exceeded its bounded size.');
       const message = JSON.parse(payload);
@@ -1042,8 +1082,9 @@ export class P2PTransferService {
       receiverState.currentSamplePrefix = peer.currentSamplePrefix;
       receiverState.currentSampleTail = peer.currentSampleTail;
     }
-    peer.channel.send(JSON.stringify({kind: 'ack', offset: peer.receivedBytes}));
+    // Never acknowledge a prefix that a reload could forget.
     await this.#saveDurableState(peer.offer.id);
+    if (!peer.closed && peer.channel.readyState === 'open') peer.channel.send(JSON.stringify({kind: 'ack', offset: peer.receivedBytes}));
     const file = peer.offer.manifest.files[peer.currentFileIndex];
     this.#emitProgress(peer, peer.receivedBytes, peer.currentFileIndex, peer.currentFileOffset, Number(file.size), 'received');
   }
@@ -1163,7 +1204,7 @@ export class P2PTransferService {
     const retained = this.#resumeStates.get(peer.offer.id) || {};
     const mode = String(retained.storageMode || 'auto');
     const sink = await this.#localStorage.createSink(peer.offer.id, fileIndex, Number(manifestFile.size), {
-      resume: fileOffset > 0, mode, suggestedName: String(manifestFile.safeName || 'download.bin').split('/').pop(),
+      resume: fileOffset > 0, committedOffset: fileOffset, mode, suggestedName: String(manifestFile.safeName || 'download.bin').split('/').pop(),
     });
     if (Number(sink.written || 0) !== fileOffset) {
       await sink.cancel().catch(() => {});
@@ -1549,7 +1590,12 @@ export class P2PTransferService {
   }
 
   async #fail(peer, error) {
-    if (!peer || peer.terminalFailed) return;
+    if (!peer || peer.closed || peer.completed || peer.terminalFailed || this.#destroyed) return;
+    // Closing the other page during an asynchronous write isn't an integrity failure.
+    if (!peer.previewOnly && peer.channel && peer.channel.readyState !== 'open'
+      && error?.name === 'InvalidStateError' && /RTCDataChannel|readyState/i.test(error.message)) {
+      return this.#recover(peer, new Error('Connection interrupted.'));
+    }
     peer.terminalFailed = true;
     const message = error?.message || 'Direct connection could not be established.';
     if (peer.previewOnly) {
@@ -1608,6 +1654,7 @@ export class P2PTransferService {
       || offset >= Number(offer.size)) {
       throw new Error('The retained partial transfer can no longer be resumed. Create a new offer.');
     }
+    state.resumeRequestedAt = Date.now();
     state.attempts = Number(state.attempts || 0) + 1;
     if (state.attempts > MAX_RESUME_ATTEMPTS) {
       state.attempts = 0;

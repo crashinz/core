@@ -11,6 +11,12 @@ $roomId = (int)($roomIdStatement->fetchColumn() ?: 0);
 $joinToken = (string)($body['join_token'] ?? '');
 $p = auth_participant($pdo, $sessionId, $joinToken);
 
+if (!empty($body['window_id'])) {
+    $user = require_user();
+    if ((int)$user['id'] !== (int)$p['user_id']) json_out(['error'=>'Unauthorized'],403);
+    $left = room_window_leave($pdo, (int)$user['id'], (string)$body['window_id']);
+    json_out(['ok'=>true, 'released'=>$left]);
+}
 $room = room_access_for_session($pdo, $sessionId);
 unset($_SESSION['room_visits'][room_access_grant_key($room, ['id'=>$p['user_id']])]);
 json_out(room_access_depart($pdo, $p, $sessionId, $roomId));

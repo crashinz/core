@@ -3,7 +3,10 @@ declare(strict_types=1);
 require_once __DIR__.'/../includes/base.php';
 require_once __DIR__.'/../includes/game_bot_avatars.php';
 $user=require_user();$pdo=db();security_protect_private_response();
-if(($user['role']??'')!=='admin')json_out(['canManage'=>false],403);
+if (($user['role'] ?? '') !== 'admin') {
+    // The game checks this capability for every player. Never expose settings or allow changes.
+    json_out(['canManage'=>false], $_SERVER['REQUEST_METHOD']==='GET' ? 200 : 403);
+}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!csrf_verify())csrf_failure_response();
     $seat=filter_var($_POST['seat']??null,FILTER_VALIDATE_INT);$id=(string)($_POST['avatar']??'');

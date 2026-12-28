@@ -20,7 +20,7 @@ try {
         header('Cache-Control: no-store');
         $p2pAuthFinishedAt = hrtime(true);
         $p2pFailureStage = 'policy';
-        $policy = p2p_transfer_policy($pdo);
+        $policy = p2p_transfer_account_policy($pdo, (int)$me['id']);
         $p2pPolicyFinishedAt = hrtime(true);
         $p2pFailureStage = 'offer-poll';
         $offers = db_with_sqlite_poll_retry(
@@ -54,6 +54,7 @@ try {
         json_out([
             'ok' => true,
             'policy' => $policy,
+            'serverMediaPolicy' => server_media_policy($pdo),
             'offers' => $offers,
             'signals' => $signals,
         ]);

@@ -107,7 +107,7 @@ import {
 
 } from "./services/chat-unread-service.js";
 
-import { ChatMessageChimeService } from "./services/chat-message-chime-service.js?v=20260919-capabilities";
+import { ChatMessageChimeService } from "./services/chat-message-chime-service.js?v=window-1";
 import { ChatPokeService } from "./services/chat-poke-service.js?v=20260919-capabilities";
 
 import {

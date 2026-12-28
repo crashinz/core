@@ -169,8 +169,8 @@ export class P2PLocalTransferStorage {
       return await batch.begin(fileIndex, String(options.suggestedName || 'file'), expectedBytes);
     }
     const key = `${attemptPrefix(attemptId)}${String(Number(fileIndex)).padStart(5, '0')}.part`;
-    if (mode === 'opfs' && this.#opfsRoot) return await this.#createOpfsSink(key, expectedBytes, Boolean(options.resume));
-    if (mode === 'indexeddb' && this.#database && expectedBytes <= FALLBACK_MAX_BYTES) return await this.#createIndexedSink(key, expectedBytes, Boolean(options.resume));
+    if (mode === 'opfs' && this.#opfsRoot) return await this.#createOpfsSink(key, expectedBytes, Boolean(options.resume), options.committedOffset);
+    if (mode === 'indexeddb' && this.#database && expectedBytes <= FALLBACK_MAX_BYTES) return await this.#createIndexedSink(key, expectedBytes, Boolean(options.resume), options.committedOffset);
     throw new Error('The selected recipient-local storage mode is unavailable. This is not a CoreChat server quota.');
   }
 
@@ -229,11 +229,19 @@ export class P2PLocalTransferStorage {
     this.#ready = null;
   }
 
-  async #createOpfsSink(key, expectedBytes, resume) {
+  async #createOpfsSink(key, expectedBytes, resume, committedOffset) {
     const handle = await this.#opfsRoot.getFileHandle(key, {create: true});
     const existing = resume ? await handle.getFile() : null;
     let written = existing?.size || 0;
     if (written > expectedBytes) throw new Error('The retained local transfer exceeded its authorized size.');
+    // A page can close between committing the chunk and committing its offset.
+    // Discard only the unacknowledged tail in this attempt's temporary file.
+    if (resume && Number.isSafeInteger(committedOffset) && committedOffset >= 0 && written > committedOffset) {
+      const stream = await handle.createWritable({keepExistingData: true});
+      await stream.truncate(committedOffset);
+      await stream.close();
+      written = committedOffset;
+    }
     if (!resume) {
       const reset = await handle.createWritable({keepExistingData: false});
       await reset.truncate(0);
@@ -266,10 +274,22 @@ export class P2PLocalTransferStorage {
     };
   }
 
-  async #createIndexedSink(key, expectedBytes, resume) {
+  async #createIndexedSink(key, expectedBytes, resume, committedOffset) {
     const existing = resume ? await this.#readIndexedAttempt(key) : [];
     if (!resume) await this.#deleteIndexedPrefix(`${key}--`);
-    let written = existing.reduce((total, row) => total + row.bytes.byteLength, 0);
+    let written = 0;
+    const uncommitted = [];
+    for (const row of existing) {
+      if (row.offset !== written) throw new Error('The retained transfer has a missing chunk.');
+      if (Number.isSafeInteger(committedOffset) && committedOffset >= 0 && written >= committedOffset) uncommitted.push(row.id);
+      written += row.bytes.byteLength;
+    }
+    if (written <= expectedBytes && uncommitted.length && existing.some(row => row.offset === committedOffset)) {
+      const tx = this.#database.transaction('chunks', 'readwrite');
+      for (const id of uncommitted) tx.objectStore('chunks').delete(id);
+      await transactionDone(tx);
+      written = committedOffset;
+    }
     if (written > expectedBytes) throw new Error('The retained local transfer exceeded its authorized size.');
     let closed = false;
     return {

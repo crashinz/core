@@ -40,7 +40,7 @@ import {
 
     VoiceMediaService
 
-} from "./services/voice-media-service.js";
+} from "./services/voice-media-service.js?v=media-block-1";
 
 import {
 

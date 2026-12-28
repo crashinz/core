@@ -159,6 +159,19 @@ export class VoiceMediaService {
     #signalFetchCursor = 0;
 
     #peers = new Map();
+    #unavailablePeers = new Set();
+
+    excludePeer(participantId) {
+        const id = Number(participantId);
+        this.#unavailablePeers.add(id);
+        const pc = this.#peers.get(id);
+        if (pc) this.#releasePeer(pc, "peer-unavailable", { detachVideo: true });
+        this.#context?.onPeerUnavailable?.(id);
+    }
+
+    #excluded(id) {
+        return this.#unavailablePeers.has(Number(id)) || this.#context?.isMediaBlocked?.(Number(id));
+    }
 
     #peerSerial = 0;
 
@@ -831,6 +844,7 @@ export class VoiceMediaService {
         if (
             !id ||
             id === Number(this.#config()?.myParticipantId) ||
+            this.#excluded(id) ||
             (!this.mediaActive() && !options.allowReceiveOnly)
         ) {
 
@@ -1468,6 +1482,15 @@ export class VoiceMediaService {
                     "fetch-media-signals"
                 );
 
+            }
+
+            if (Array.isArray(data?.unavailable_peers)) {
+                const previous = this.#unavailablePeers;
+                this.#unavailablePeers = new Set();
+                for (const id of data.unavailable_peers) {
+                    if (previous.has(id) && !this.#peers.has(id)) this.#unavailablePeers.add(id);
+                    else this.excludePeer(id);
+                }
             }
 
             const clientEpochWasRegistered =
@@ -5929,6 +5952,7 @@ export class VoiceMediaService {
     }
 
     #sendSignal(toId, type, data, metadata = {}) {
+        if (this.#excluded(toId)) return Promise.resolve(false);
 
         const payload =
             this.#outgoingSignalPayload(
@@ -6365,7 +6389,7 @@ export class VoiceMediaService {
         const from =
             Number(signal.from_participant_id);
 
-        if (!from || from === Number(this.#config()?.myParticipantId)) {
+        if (!from || this.#excluded(from) || from === Number(this.#config()?.myParticipantId)) {
 
             return SIGNAL_OUTCOME.CONSUMED;
 

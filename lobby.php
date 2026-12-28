@@ -1099,7 +1099,7 @@ $rooms = $roomsStmt->fetchAll();
 <script src="<?= e(app_url('/assets/js/core/recent-authentication.js?v=20260916-retry')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/admin-settings-compact.js?v=20260924-inbox')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/room-access.js?v=access-3')) ?>"></script>
-<script src="<?= e(app_url('/assets/js/lobby.js?v=access-3')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/lobby.js?v=resume-8')) ?>"></script>
 <script type="module" src="<?= e(app_url('/assets/js/site-backup.js?v=20260924')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/unused-image-cleanup.js?v=20260915')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/library-duplicate-review.js?v=20260916-popups')) ?>"></script>

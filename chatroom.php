@@ -62,7 +62,8 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 }
 $session = active_session_for_room($pdo, $roomId);
 $participant = participant_for_user($pdo, (int)$session['id'], $user);
-try {
+$alreadyPresent = room_window_state((int)$user['id'], static fn($s) => room_window_other($s, (int)$participant['id']));
+if (!$alreadyPresent) try {
     avatar_relationship_transaction($pdo, static function() use ($pdo, $participant, $user): array {
         $cancelledLapAnimations = avatar_relationship_cancel_active_lap_animations(
             $pdo,
@@ -114,10 +115,12 @@ try {
     ));
     $roomMaintenanceWarnings[] = $reference;
 }
-$participant['webcam_path'] = null;
-$participant['webcam_enabled'] = 0;
+if (!$alreadyPresent) {
+    $participant['webcam_path'] = null;
+    $participant['webcam_enabled'] = 0;
+}
 
-emit_event($pdo, (int)$session['id'], 'participant_join', array_merge([
+if (!$alreadyPresent) emit_event($pdo, (int)$session['id'], 'participant_join', array_merge([
     'id' => (int)$participant['id'],
     'user_id' => (int)$user['id'],
     'username' => (string)$user['username'],
@@ -257,7 +260,7 @@ $roomAssetVersion = static function (string $path): string {
               <div class="game-secondary-actions game-pause-followup-actions" id="game-pause-followup-actions" role="group" aria-label="Pause and reconnect actions" hidden></div>
               <div class="game-secondary-actions game-terminal-actions" id="game-terminal-actions" role="group" aria-label="Game continuation and replay actions" hidden></div>
             </section>
-            <iframe id="game-frame" title="Game"></iframe>
+            <template id="game-frame-template"><iframe id="game-frame" title="Game"></iframe></template>
             <section class="game-webcams-panel" id="game-webcams-panel" aria-label="In-game webcam controls" hidden></section>
             <div class="game-webcam-layer" id="game-webcam-layer" aria-label="Movable in-game webcams" hidden></div>
           </div>

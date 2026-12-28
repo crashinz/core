@@ -1,5 +1,10 @@
 'use strict';
 
+// A parser-created iframe can restore an old game from browser history
+// before the room has loaded its current, authorized selection.
+const gameFrameTemplate = document.getElementById('game-frame-template');
+if (gameFrameTemplate) gameFrameTemplate.replaceWith(gameFrameTemplate.content.cloneNode(true));
+
 const APP_BASE = document.body?.dataset.appBase || '';
 const CSRF_TOKEN = document.body?.dataset.csrf || '';
 
@@ -107,6 +112,10 @@ function stopRoomForDocumentExit(reason) {
   avatarRuntime?.coordinator?.cancelPendingLinkChoice(reason);
 }
 window.addEventListener('pagehide', () => stopRoomForDocumentExit('page-hide'), { once: true });
+window.addEventListener('pageshow', event => {
+  if (event.persisted && roomExitInProgress) location.reload();
+});
+const roomWindowKey = 'corechat.room-window:' + APP_BASE;
 // beforeunload can be cancelled by the message-recovery warning. Keep the
 // current room alive until pagehide confirms that the document is leaving.
 let frameQueued = false;
@@ -671,20 +680,20 @@ async function initializeAvatarRuntime() {
 
   const [{ Core }, { ChatRuntime }, { RoomRuntime }, { VoiceRuntime }, { GameRuntime }, { RoomEffectsRuntime }, { ImportedRoomRuntime }, { AvatarRuntime }, { PollingRuntime }, { installRuntimeDiagnostics }, { RuntimeRequestClient }, { RuntimeIssueCaptureService }, { GesturePresentationService }, { GestureCatalogController }, { P2PTransferService }, ServerClock, { ChatOutbox }] = await Promise.all([
     import(appUrl('/assets/js/core/core.js')),
-    import(appUrl('/assets/js/runtime/chat/chat-runtime.js?v=20260924e1-chat12')),
+    import(appUrl('/assets/js/runtime/chat/chat-runtime.js?v=window-1')),
     import(appUrl('/assets/js/runtime/room/room-runtime.js?v=20260919-capabilities')),
-    import(appUrl('/assets/js/runtime/voice/voice-runtime.js')),
+    import(appUrl('/assets/js/runtime/voice/voice-runtime.js?v=media-block-1')),
     import(appUrl('/assets/js/runtime/game/game-runtime.js?v=20260916-dominos-cr1')),
     import(appUrl('/assets/js/runtime/room-effects/room-effects-runtime.js')),
     import(appUrl('/assets/js/runtime/imported-room/imported-room-runtime.js?v=20260913-regression')),
-    import(`${appUrl('/assets/js/runtime/avatar/avatar-runtime.js?v=20260920-linked-presentation')}?v=20260913-away-layout`),
+    import(appUrl('/assets/js/runtime/avatar/avatar-runtime.js?v=20261227-linked-layout')),
     import(`${appUrl('/assets/js/runtime/polling/polling-runtime.js')}?v=20260901-latency-phase-r1`),
     import(appUrl('/assets/js/core/runtime-diagnostics.js')),
     import(appUrl('/assets/js/core/runtime-request-client.js?v=20260913-server-clock-r2')),
   import(appUrl('/assets/js/core/runtime-issue-capture-service.js?v=20260913-local-failure-recovery')),
     import(appUrl('/assets/js/runtime/gesture/gesture-presentation-service.js')),
     import(appUrl('/assets/js/runtime/gesture/gesture-catalog-controller.js?v=20260914-gesture-actions')),
-    import(appUrl('/assets/js/runtime/chat/services/p2p-transfer-service.js?v=20260920-transfer-ready')),
+    import(appUrl('/assets/js/runtime/chat/services/p2p-transfer-service.js?v=resume-8')),
     import(appUrl('/assets/js/core/animation-server-clock.js?v=20260913-r2')),
     import(appUrl('/assets/js/runtime/chat/services/chat-outbox.js?v=20260917')),
   ]);
@@ -1121,15 +1130,11 @@ function configureParticipantActionCatalog() {
     getWebcamPolicy: participant => webcamViewerPolicyFor(participant),
     isBlocked: isUserBlocked,
     webcamAllowed: webcamUseAllowed,
-    getTransferPolicy: () => ({
-      effectiveEnabled: Boolean(
-        cfg?.p2pTransferPolicy?.effectiveEnabled
-        || (cfg?.serverMediaPolicy?.serverAttachmentsEnabled && ['server-only', 'both'].includes(cfg?.serverMediaPolicy?.fileMode))
-        || ['server-only', 'both'].includes(cfg?.serverMediaPolicy?.sendGestureMode)
-      ),
-      filesEnabled: Boolean(cfg?.p2pTransferPolicy?.filesEnabled || (cfg?.serverMediaPolicy?.serverAttachmentsEnabled && ['server-only', 'both'].includes(cfg?.serverMediaPolicy?.fileMode))),
-      sendGestureEnabled: Boolean(cfg?.p2pTransferPolicy?.sendGestureEnabled || ['server-only', 'both'].includes(cfg?.serverMediaPolicy?.sendGestureMode)),
-    }),
+    getTransferPolicy: () => {
+      const filesEnabled = transferPolicyAllowsP2P('file') || transferPolicyAllowsServer('file');
+      const sendGestureEnabled = transferPolicyAllowsP2P('gesture') || transferPolicyAllowsServer('gesture');
+      return {filesEnabled, sendGestureEnabled, effectiveEnabled: filesEnabled || sendGestureEnabled};
+    },
     getAvatarInteractionActions(participant) {
       return avatarRuntime?.dances?.participantActions(participant) || [];
     },
@@ -1197,6 +1202,21 @@ function configureP2PTransferRuntime() {
     clearInterval: window.clearInterval.bind(window),
     getConfig: () => cfg,
     getPolicy: () => cfg?.p2pTransferPolicy || {},
+    onPolicy(policy, server) {
+      const signature = () => ['file','avatar','gesture'].map(kind =>
+        [transferPolicyAllowsP2P(kind), transferPolicyAllowsServer(kind)].join('/')).join(',');
+      const old = signature();
+      cfg.p2pTransferPolicy = policy;
+      if (server) cfg.serverMediaPolicy = server;
+      if (old === signature()) return;
+      const target = participants.get(Number(ctxMenuParticipantId));
+      if (target) syncParticipantActionMenu(target, Number(target.id) === Number(cfg.myParticipantId));
+      if (p2pTransferComposeModal?.classList.contains('open')) {
+        // Do not silently redirect a pending direct file to server storage.
+        closeP2PTransferCompose();
+        showWarning('Transfer permissions changed. Reopen the menu to see available delivery options.');
+      }
+    },
     getClientEpoch: () => voiceRuntime?.media?.getClientEpoch?.() || '',
     apiPost,
     apiGet(url) {
@@ -1364,9 +1384,38 @@ function configureChatPrivateChats() {
   });
 }
 
+// Keep channel unread counts local. Coordinate just the new-message alerts.
+const pendingAlertKeys = new Map();
+async function coordinateAlert(channel, id, read) {
+  if (!cfg.windowId || !globalThis.crypto?.subtle) return true;
+  const bytes = new TextEncoder().encode(JSON.stringify([channel, String(id)]));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+  const send = read => apiPost('/api/chat_extras.php', {
+    action:'message-attention', session_id:cfg.sessionId, join_token:cfg.myJoinToken,
+    window_id:cfg.windowId, key, read,
+  });
+  if (!read) {
+    pendingAlertKeys.set(channel, {key, send});
+    if (pendingAlertKeys.size > 128) pendingAlertKeys.delete(pendingAlertKeys.keys().next().value);
+    // Give an already-reading client first chance, then prefer the native banner.
+    const desktop = document.documentElement.dataset.chatGameChime === 'true';
+    const delay = cfg.multipleWindows ? (desktop ? 400 : 850) : (desktop ? 100 : 350);
+    await new Promise(resolve => setTimeout(resolve, delay));
+    if (roomExitInProgress || pendingAlertKeys.get(channel)?.key !== key || ChatExtras.quiet(channel)) return false;
+  }
+  return (await send(read)).notify;
+}
+function onReadAlert(channel) {
+  const last = pendingAlertKeys.get(channel);
+  if (!last) return;
+  pendingAlertKeys.delete(channel);
+  last.send(true).catch(() => {});
+}
 function configureChatNotifications() {
   if (!cfg?.myUserId) return;
   chatRuntime?.notifications?.configure({
+    coordinateAlert, onReadAlert,
     atBottom: ChatExtras.atBottom,
     document, window,
     getConfig: () => cfg,
@@ -2744,6 +2793,12 @@ function configureRoomEventRouter() {
       if (Number(payload.blocker_user_id) !== cfg.myUserId) return;
 
       blockedUserIds.add(Number(payload.blocked_user_id));
+      for (const person of participants.values()) {
+        if (Number(person.user_id) === Number(payload.blocked_user_id)) {
+          voiceRuntime?.media?.excludePeer(person.id);
+          p2pTransferService?.disconnectParticipant(person.id);
+        }
+      }
       avatarRuntime?.coordinator?.invalidatePendingLinkChoice(
         'block-state-change',
         [cfg.myParticipantId, ...[...participants.values()]
@@ -2872,6 +2927,11 @@ function configureVoiceRuntime() {
     apiPost,
     getConfig: () => cfg,
     getParticipants: () => participants,
+    isMediaBlocked: id => isUserBlocked(participants.get(id)?.user_id),
+    onPeerUnavailable(id) {
+      pendingRemoteVideoStreams.delete(id);
+      avatarRuntime?.p2pAvatar?.clearParticipant(id, 'unavailable');
+    },
     getWebcamStream: () => webcamStream,
     shouldSendWebcamTo: webcamAudienceAllowsParticipant,
     initialMuted: () => voiceRuntime?.transmissionModes?.initialMuted?.() || false,
@@ -4916,6 +4976,42 @@ function participantStage(participant) {
   return relationship ? relationshipCanvas : avatarViewportLayer || roomStage;
 }
 
+function fitLinkedAvatars() {
+  const width = relationshipCanvas?.clientWidth, height = relationshipCanvas?.clientHeight;
+  const layout = avatarRuntime?.layout;
+  if (!width || !height || !layout || !relationshipCanvas.childElementCount) return;
+  const occupied = [], groups = new Map();
+  participants.forEach(person => {
+    const image = person?.avatarEl;
+    if (person?.exiting || !image?.isConnected || !image.offsetWidth || !image.offsetHeight) return;
+    const id = image.dataset.relationshipId;
+    const local = image.classList.contains('aa-local');
+    const offsetX = local ? parseFloat(image.style.getPropertyValue('--aa-x')) || 0 : 0;
+    const offsetY = local ? parseFloat(image.style.getPropertyValue('--aa-y')) || 0 : 0;
+    if (!id || image.parentElement !== relationshipCanvas) {
+      occupied.push({ x: (parseFloat(image.style.left) || 0) + offsetX, y: (parseFloat(image.style.top) || 0) + offsetY,
+        width: image.offsetWidth, height: image.offsetHeight });
+      return;
+    }
+    // Recalculate from the unadjusted anchor so repeated paints cannot drift.
+    const frame = layout.avatarFrame(person, { stageWidth: width, stageHeight: height,
+      baseSize: AVATAR_STAGE_SIZE, dimensions: avatarRenderedDimensions(person) });
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push({ ...frame, person, offsetX, offsetY, x: frame.x + offsetX, y: frame.y + offsetY });
+  });
+  let changed = false;
+  const ordered = [...groups.keys()].sort().map(id => groups.get(id));
+  for (const frame of layout.fitLinkedFrames(ordered, occupied, width, height)) {
+    const { person, offsetX, offsetY } = frame;
+    const x = frame.x - offsetX, y = frame.y - offsetY;
+    const style = person.avatarEl.style;
+    if (Math.abs(parseFloat(style.left) - x) < .01 && Math.abs(parseFloat(style.top) - y) < .01) continue;
+    avatarRuntime.renderer.applyParticipantFrame(person, { ...frame, x, y }, { stage: relationshipCanvas });
+    changed = true;
+  }
+  if (changed) updateStageLinkIcons();
+}
+
 function scheduleAvatarViewportReflow() {
   if (avatarViewportReflowFrame !== null) return;
   avatarViewportReflowFrame = window.requestAnimationFrame(() => {
@@ -4995,6 +5091,7 @@ function scheduleAvatarViewportReflow() {
       });
       stage.dataset.avatarDensityLayout = 'compact';
     });
+    fitLinkedAvatars();
   });
 }
 
@@ -6504,7 +6601,7 @@ function leaveRoomNow() {
   return fetch(appUrl('/api/leave_room.php'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': CSRF_TOKEN },
-    body: new URLSearchParams({ session_id: cfg.sessionId, join_token: cfg.myJoinToken, _csrf: CSRF_TOKEN }),
+    body: new URLSearchParams({ session_id: cfg.sessionId, join_token: cfg.myJoinToken, window_id: cfg.windowId || '', _csrf: CSRF_TOKEN }),
     keepalive: true,
   }).catch(() => {});
 }
@@ -6562,8 +6659,19 @@ async function refreshPresence() {
     const qs = new URLSearchParams({ session_id: cfg.sessionId, join_token: cfg.myJoinToken, mode: 'presence' });
     const data = await runtimeRequestClient.getJson('/api/heartbeat.php?' + qs, {
       operation: 'refresh-room-presence',
+      headers: cfg.windowId ? {'X-CoreChat-Window':cfg.windowId} : {},
       endpointCategory: 'heartbeat',
     });
+    if (roomExitInProgress) return;
+    if (data.refreshWindow) { location.reload(); return; }
+    cfg.multipleWindows = data.multipleWindows;
+    if (data.readAlerts?.length) {
+      for (const [channel, last] of pendingAlertKeys) {
+        if (!data.readAlerts.includes(last.key)) continue;
+        pendingAlertKeys.delete(channel);
+        document.dispatchEvent(new CustomEvent('corechat:chat-attention',{detail:{action:'read',channel}}));
+      }
+    }
     ChatExtras.sync(data.extras,presenceStarted);
     (data.participants || []).forEach(p => {
       const existing = participants.get(p.id);
@@ -7226,7 +7334,13 @@ function syncParticipantActionMenu(participant, isOwn = false) {
   syncParticipantActionButton(ctxLapBounce, actions.get('avatar.lap-bounce'));
   syncParticipantActionButton(document.getElementById('ctx-block'), block, !isOwn && !block?.active);
   syncParticipantActionButton(document.getElementById('ctx-unblock'), block, !isOwn && Boolean(block?.active));
-  syncParticipantActionButton(ctxSendFileGesture, actions.get('transfer.send-file-or-gesture'), !isOwn);
+  const transferAction = actions.get('transfer.send-file-or-gesture');
+  if (transferAction) {
+    const file = transferPolicyAllowsP2P('file') || transferPolicyAllowsServer('file');
+    const gesture = transferPolicyAllowsP2P('gesture') || transferPolicyAllowsServer('gesture');
+    const label = file && gesture ? 'Send File or Gesture' : file ? 'Send File' : 'Send Gesture';
+    syncParticipantActionButton(ctxSendFileGesture, {...transferAction, label}, !isOwn);
+  } else syncParticipantActionButton(ctxSendFileGesture, null, false);
   const transferDivider = document.getElementById('ctx-transfer-divider');
   if (transferDivider) transferDivider.style.display = !isOwn && actions.get('transfer.send-file-or-gesture')?.applicable !== false ? 'block' : 'none';
 }
@@ -10047,6 +10161,8 @@ async function setBlockState(participant, blocked) {
   );
   if (blocked) {
     blockedUserIds.add(Number(participant.user_id));
+    voiceRuntime?.media?.excludePeer(participant.id);
+    p2pTransferService?.disconnectParticipant(participant.id);
     const relationshipFollowers = avatarRuntime?.coordinator?.unlinkFollowersOf(participant.id) || [];
     participants.forEach(p => {
       if (p.id === participant.id || relationshipFollowers.includes(p)) {
@@ -10085,7 +10201,7 @@ function transferPolicyAllowsServer(kind) {
 
 function transferPolicyAllowsP2P(kind) {
   const policy = cfg?.p2pTransferPolicy || {};
-  return kind === 'gesture' ? policy.sendGestureEnabled !== false : policy.filesEnabled !== false;
+  return Boolean(policy.canSend && (kind === 'gesture' ? policy.sendGestureEnabled : policy.filesEnabled));
 }
 
 function syncTransferComposeChoices() {
@@ -10514,7 +10630,7 @@ function renderP2PTransferStatus({offer, state, detail, progress}) {
   row.dataset.terminal = terminal ? 'true' : 'false';
   row.className = `p2p-transfer-status state-${effectiveState}`;
   row.querySelector('.p2p-transfer-primary').textContent = `${offer.safeName || 'Transfer'} — ${offer.actorIsSender ? `to ${offer.recipient?.name || 'participant'}` : `from ${offer.sender?.name || 'participant'}`}`;
-  row.querySelector('.p2p-transfer-detail').textContent = `${offer.finalStatus || effectiveState}${detail ? ` · ${detail}` : ''}`;
+  row.querySelector('.p2p-transfer-detail').textContent = `${effectiveState === 'restart-required' ? 'Restart needed' : effectiveState === 'completed' ? 'Completed' : effectiveState}${detail ? ` · ${detail}` : ''}`;
   const progressBar = row.querySelector('.p2p-transfer-progress');
   if (progress && Number.isFinite(Number(progress.aggregatePercent))) {
     progressBar.hidden = false;
@@ -10916,6 +11032,9 @@ p2pTransferComposeForm?.addEventListener('submit', async event => {
   const kind = p2pTransferComposeForm.elements.transfer_kind.value || 'file';
   const delivery = p2pTransferComposeForm.elements.transfer_delivery.value || 'p2p';
   const gesture = transferGestureCatalog.get(document.getElementById('p2p-transfer-gesture')?.value || '');
+  if (isUserBlocked(participant.user_id) || !(delivery === 'p2p' ? transferPolicyAllowsP2P(kind) : transferPolicyAllowsServer(kind))) {
+    return setTransferComposeStatus('That delivery option is no longer available.', 'error');
+  }
   let files = [...p2pTransferSelectedFiles];
   try {
     p2pTransferComposeForm.setAttribute('aria-busy', 'true');
@@ -13110,7 +13229,10 @@ async function bootRoom() {
   await initializeAvatarRuntime();
 
   const roomId = document.body.dataset.roomId;
+  let previous = '';
+  try { previous = sessionStorage.getItem(roomWindowKey) || ''; } catch {}
   const roomConfig = await runtimeRequestClient.getJson(`/api/room_config.php?id=${encodeURIComponent(roomId)}`, {
+    headers: /^[a-f0-9]{32}$/.test(previous) ? {'X-CoreChat-Previous':previous} : {},
     operation: 'bootstrap-room',
     endpointCategory: 'room-config',
   });
@@ -13120,6 +13242,9 @@ async function bootRoom() {
   );
   applyNameplateVisibilityProjection(roomConfig.nameplateVisibilityPreferences || {});
   cfg = roomConfig;
+  if (cfg.windowId) {
+    try { sessionStorage.setItem(roomWindowKey, cfg.windowId); } catch {}
+  }
   ChatExtras.init(cfg);
   // Account-scoped audio preferences require the authenticated room config.
   // Optional audio must never prevent participants or room transport starting.

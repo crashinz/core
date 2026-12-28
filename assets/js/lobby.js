@@ -13,6 +13,19 @@ function appUrl(path) {
   return `${APP_BASE}${path}`;
 }
 
+// Back navigation or a direct lobby URL can bypass the room's Lobby button.
+function releasePreviousRoom() {
+  const key = 'corechat.room-window:' + APP_BASE;
+  try {
+    const id = sessionStorage.getItem(key);
+    if (!id) return;
+    lobbyApiPost('/api/chat_extras.php', {action:'exit-window', window_id:id}).then(() => {
+      if (sessionStorage.getItem(key) === id) sessionStorage.removeItem(key);
+    }).catch(() => {});
+  } catch {}
+}
+window.addEventListener('pageshow', releasePreviousRoom);
+
 let lobbyServerClock = null;
 let lobbyRuntimeIssueCaptureService = null;
 const lobbyRuntimeIssueCaptureReady = CSRF_TOKEN
@@ -5235,7 +5248,7 @@ function renderLobbyTransferStatus({offer, state, detail, progress}) {
   row.className = `p2p-transfer-status state-${effectiveState}`;
   row.dataset.terminal = terminal ? 'true' : 'false';
   row.querySelector('.p2p-transfer-primary').textContent = `${offer.safeName || 'Transfer'} — ${offer.actorIsSender ? `to ${offer.recipient?.name || 'participant'}` : `from ${offer.sender?.name || 'participant'}`}`;
-  row.querySelector('.p2p-transfer-detail').textContent = `${offer.finalStatus || effectiveState}${detail ? ` · ${detail}` : ''}`;
+  row.querySelector('.p2p-transfer-detail').textContent = `${effectiveState === 'restart-required' ? 'Restart needed' : effectiveState === 'completed' ? 'Completed' : effectiveState}${detail ? ` · ${detail}` : ''}`;
   const progressBar = row.querySelector('progress');
   if (progress && Number.isFinite(Number(progress.aggregatePercent))) {
     progressBar.hidden = false;
@@ -5426,7 +5439,7 @@ async function initializeLobbyP2PTransfers() {
   const userId = Number(document.body?.dataset.userId || 0);
   if (!userId || !document.getElementById('transfers-button')) return;
   const policy = JSON.parse(document.getElementById('lobby-p2p-policy')?.textContent || '{}');
-  const {P2PTransferService} = await import(appUrl('/assets/js/runtime/chat/services/p2p-transfer-service.js?v=3d3d08972ebe'));
+  const {P2PTransferService} = await import(appUrl('/assets/js/runtime/chat/services/p2p-transfer-service.js?v=resume-8'));
   lobbyP2PTransferService = new P2PTransferService();
   lobbyP2PTransferService.configure({
     window,

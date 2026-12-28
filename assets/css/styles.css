@@ -1153,13 +1153,21 @@ textarea:focus { border-color: rgba(124,106,247,.8); box-shadow: 0 0 0 3px rgba(
   min-height: 30px;
   padding: 6px 14px;
 }
-.main { flex: 1 1 auto; position: relative; padding: 10px; min-width: 0; }
+.main {
+  flex: 1 1 auto;
+  position: relative;
+  padding: 10px;
+  min-width: 0;
+  /* Keep the divider, stage and chat in agreement even with a saved split.
+     Reserve the composer, tab buttons, horizontal scrollbar and message space. */
+  --stage-split: min(var(--room-height, 60%), 100% - 208px);
+}
 .room-stage {
   position: absolute;
   top: 10px;
   left: 10px;
   right: 10px;
-  height: calc(var(--room-height, 60%) - 10px);
+  height: calc(var(--stage-split) - 10px);
   background: rgba(255,255,255,0.03);
   backdrop-filter: blur(20px);
   border-radius: var(--radius);
@@ -2085,7 +2093,7 @@ textarea:focus { border-color: rgba(124,106,247,.8); box-shadow: 0 0 0 3px rgba(
 }
 .divider {
   position: absolute;
-  top: calc(var(--room-height, 60%) + 5px);
+  top: calc(var(--stage-split) + 5px);
   left: 10px;
   right: 10px;
   height: 6px;
@@ -2121,7 +2129,7 @@ textarea:focus { border-color: rgba(124,106,247,.8); box-shadow: 0 0 0 3px rgba(
   left: 10px;
   right: 10px;
   bottom: 10px;
-  height: calc(100% - var(--room-height, 60%) - 26px);
+  height: calc(100% - var(--stage-split) - 26px);
   display: flex;
   flex-direction: column;
   background:
@@ -3207,6 +3215,7 @@ body:has(.main.game-surface-visible[data-game-layout="overlay"]) > .modal.open {
 }
 .chat-tabs {
   display: flex;
+  flex: none;
   gap: 7px;
   padding: 7px 8px 1px;
   border-top: 1px solid transparent;
@@ -7336,6 +7345,9 @@ body:has(.main.game-surface-visible[data-game-layout="overlay"]) > .modal.open {
   .lobby-account .lobby-gear { margin-left: auto; }
   .room-layout { display: block; height: 100%; }
   .main { height: 58%; padding: 6px; }
+  .main:not(.game-surface-visible) {
+    height: max(58%, min(352px, 100% - 76px));
+  }
   .room-stage { top: 6px; left: 6px; right: 6px; }
   .divider { left: 6px; right: 6px; }
   .vertical-divider { display: none; }
@@ -7344,7 +7356,7 @@ body:has(.main.game-surface-visible[data-game-layout="overlay"]) > .modal.open {
     width: auto;
     min-width: 0;
     height: auto;
-    max-height: calc(42vh - 12px);
+    max-height: max(64px, min(42% - 12px, 100% - 364px));
     margin: 0 6px 6px;
     border: 1px solid var(--line);
     border-radius: var(--radius);

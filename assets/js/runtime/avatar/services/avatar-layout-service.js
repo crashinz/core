@@ -232,6 +232,7 @@ export class AvatarLayoutService {
     applyRelationshipLayout({
         initiator,
         target,
+        anchor = null,
         stageWidth,
         stageHeight,
         initiatorDimensions,
@@ -241,7 +242,7 @@ export class AvatarLayoutService {
         locked = false
     }) {
 
-        if (!initiator || !target) {
+        if (!initiator || !target || locked || !(stageWidth > 0 && stageHeight > 0)) {
             return [];
         }
 
@@ -308,6 +309,7 @@ export class AvatarLayoutService {
 
         if (strategy === "anchorPair") {
             return this.#applyAnchorPairStrategy({
+                anchor,
                 initiator:
                     participants.initiator,
                 target:
@@ -325,6 +327,7 @@ export class AvatarLayoutService {
         }
 
         return this.#applySideBySideStrategy({
+            anchor,
             initiator:
                 participants.initiator,
             target:
@@ -924,6 +927,61 @@ export class AvatarLayoutService {
 
     }
 
+    // Move whole groups only. A lap occupant can deliberately overlap its
+    // host, and neither a viewport resize nor collision avoidance is a drag.
+    fitLinkedFrames(groups, occupied, width, height) {
+        const placed = [...occupied];
+        const results = [];
+        for (const members of groups) {
+            const left = Math.min(...members.map(m => m.x));
+            const top = Math.min(...members.map(m => m.y));
+            const right = Math.max(...members.map(m => m.x + m.width));
+            const bottom = Math.max(...members.map(m => m.y + m.height));
+            const fits = (dx, dy) => !members.some(m => placed.some(o =>
+                m.x + dx < o.x + o.width - 0.5 && m.x + dx + m.width > o.x + 0.5 &&
+                m.y + dy < o.y + o.height - 0.5 && m.y + dy + m.height > o.y + 0.5
+            ));
+            let dx = 0, dy = 0;
+            if (!fits(0, 0) && right - left <= width && bottom - top <= height) {
+                // Candidate edges include room boundaries and the clear
+                // space immediately beside each occupied box.
+                const xs = new Set([0, -left, width - right]);
+                const ys = new Set([0, -top, height - bottom]);
+                for (const o of placed) {
+                    for (const gap of [8, 0]) {
+                        xs.add(o.x + o.width + gap - left);
+                        xs.add(o.x - gap - right);
+                        ys.add(o.y + o.height + gap - top);
+                        ys.add(o.y - gap - bottom);
+                    }
+                }
+                const byDistance = (a, b) => Math.abs(a) - Math.abs(b);
+                const rows = [...ys].filter(y => y >= -top && y <= height - bottom).sort(byDistance);
+                let best = Infinity;
+                for (const x of [...xs].sort(byDistance)) {
+                    if (x * x >= best) break;
+                    if (x < -left || x > width - right) continue;
+                    for (const y of rows) {
+                        const distance = x * x + y * y;
+                        if (distance >= best) break;
+                        if (fits(x, y)) {
+                            dx = x;
+                            dy = y;
+                            best = distance;
+                            break;
+                        }
+                    }
+                }
+            }
+            for (const m of members) {
+                const frame = { ...m, x: m.x + dx, y: m.y + dy };
+                placed.push(frame);
+                results.push(frame);
+            }
+        }
+        return results;
+    }
+
     /**
      * Applies authoritative participant coordinates.
      *
@@ -1117,6 +1175,7 @@ export class AvatarLayoutService {
      * @returns {Object[]}
      */
     #applySideBySideStrategy({
+        anchor,
         initiator,
         target,
         stageWidth,
@@ -1144,10 +1203,10 @@ export class AvatarLayoutService {
             Number(initiatorDimensions?.height || targetHeight);
 
         const targetX =
-            Number(target.position_x) * stageWidth;
+            Number(anchor?.x ?? target.position_x) * stageWidth;
 
         const y =
-            Number(target.position_y) * stageHeight;
+            Number(anchor?.y ?? target.position_y) * stageHeight;
 
         const orientation =
             metadata?.orientation || "right";
@@ -1220,6 +1279,7 @@ export class AvatarLayoutService {
      * @returns {Object[]}
      */
     #applyAnchorPairStrategy({
+        anchor,
         initiator,
         target,
         stageWidth,
@@ -1258,10 +1318,10 @@ export class AvatarLayoutService {
             );
 
         const targetX =
-            Number(target.position_x) * stageWidth;
+            Number(anchor?.x ?? target.position_x) * stageWidth;
 
         const targetY =
-            Number(target.position_y) * stageHeight;
+            Number(anchor?.y ?? target.position_y) * stageHeight;
 
         const bounds =
             this.#relationshipBounds([

@@ -211,7 +211,10 @@ export class ChatMessageChimeService {
 
     syncAttention() {
         const chatKey = this.#context?.getActiveChat();
-        if (this.#isReading(chatKey)) this.#attention("read", chatKey);
+        if (this.#isReading(chatKey)) {
+            this.#attention("read", chatKey);
+            this.#context?.onReadAlert?.(chatKey);
+        }
         if (this.#pendingChats.has(chatKey) && this.#isReading(chatKey)) {
             this.#pendingChats.delete(chatKey);
             if (chatKey === "room") this.#lastRoomChime = -Infinity;
@@ -247,6 +250,18 @@ export class ChatMessageChimeService {
         this.syncAttention();
         const reading = this.#isReading(chatKey);
         if (!live || existing || seen || suppressed || ownUser || ownParticipant || message.is_deleted) return false;
+        if (!roomMessage && this.#context.coordinateAlert && config.windowId) {
+            const context = this.#context;
+            context.coordinateAlert(chatKey, id, reading).catch(() => true).then(notify => {
+                if (this.#context !== context || reading || !notify || this.#isReading(chatKey)) return;
+                this.#notify(message, chatKey, false, false);
+            });
+            if (!reading) return false;
+        }
+        return this.#notify(message, chatKey, roomMessage, reading);
+    }
+
+    #notify(message, chatKey, roomMessage, reading) {
         if (!reading) this.#attention("unread", chatKey, message.display_name || message.username || "someone");
         if (!(roomMessage ? this.#roomEnabled : this.#enabled)
             || (reading && !this.#whileFocused)) return false;

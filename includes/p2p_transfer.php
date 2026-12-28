@@ -357,6 +357,20 @@ function p2p_transfer_participant(PDO $pdo, int $sessionId, int $participantId):
     return $row;
 }
 
+// Keep receiving available even when the account cannot initiate direct transfers.
+function p2p_transfer_account_policy(PDO $pdo, int $userId): array
+{
+    $policy = p2p_transfer_policy($pdo);
+    try {
+        moderation_trust_require_capability_available($pdo, 'send-direct-p2p-files');
+        moderation_identity_require_capability($pdo, $userId, 'send-direct-p2p-files');
+        $policy['canSend'] = $policy['effectiveEnabled'];
+    } catch (ModerationTrustPolicyException|ModerationIdentityPolicyException $error) {
+        $policy['canSend'] = false;
+    }
+    return $policy;
+}
+
 function p2p_transfer_require_sender(PDO $pdo, array $sender, string $kind): void
 {
     $policy = p2p_transfer_policy($pdo);

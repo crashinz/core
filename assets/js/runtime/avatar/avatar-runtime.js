@@ -105,7 +105,7 @@ import {
 
     AvatarLayoutService
 
-} from "./services/avatar-layout-service.js";
+} from "./services/avatar-layout-service.js?v=20261227-linked-layout";
 
 import {
 
@@ -171,7 +171,7 @@ import {
 
     AvatarCoordinator
 
-} from "./coordinators/avatar-coordinator.js?v=20260913-away-layout";
+} from "./coordinators/avatar-coordinator.js?v=20261227-linked-layout";
 
 import {
 

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/room_windows.php';
+
 final class RoomPasswordException extends RuntimeException {}
 
 function room_access_hash(mixed $password): ?string {

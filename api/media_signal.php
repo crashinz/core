@@ -58,6 +58,15 @@ function media_voice_target_in_context(PDO $pdo, int $sessionId, int $targetPart
     return (bool)$stmt->fetchColumn();
 }
 
+// A block applies in both directions, including already negotiated peers.
+function media_excluded_peers(PDO $pdo, int $sessionId, int $viewerId): array {
+    $q = $pdo->prepare('SELECT p.id FROM participants p WHERE p.session_id=? AND EXISTS (
+        SELECT 1 FROM user_blocks b WHERE (b.blocker_user_id=? AND b.blocked_user_id=p.user_id)
+        OR (b.blocked_user_id=? AND b.blocker_user_id=p.user_id))');
+    $q->execute([$sessionId, $viewerId, $viewerId]);
+    return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+}
+
 function media_voice_participants(PDO $pdo, int $sessionId, array $viewer, array $context): array {
     $stmt = $pdo->prepare(
         "SELECT v.participant_id, v.muted, v.deafened, v.speaking,
@@ -143,12 +152,14 @@ function media_signal_poll_payload(PDO $pdo, array $query): array {
         $stmt->execute([$sessionId, ...$contextArgs, ...$deliveryArgs, $after, media_signal_now()]);
         $rows = $stmt->fetchAll();
     }
+    $excluded = media_excluded_peers($pdo, $sessionId, (int)$viewer['user_id']);
     $signals = [];
     $signalErrors = [];
     $lastSignalId = $after;
 
     foreach ($rows as $row) {
         $lastSignalId = max($lastSignalId, (int)$row['id']);
+        if (in_array((int)$row['from_participant_id'], $excluded, true)) continue;
         $decoded = json_decode($row['data'], true);
         $normalized = media_signal_normalize_payload((string)$row['type'], $decoded);
 
@@ -217,7 +228,11 @@ function media_signal_poll_payload(PDO $pdo, array $query): array {
         'last_signal_id' => $lastSignalId,
         'client_epoch' => (string)$client['epoch'],
         'voice_context' => ['type' => $context['type'], 'public_id' => $context['publicId']],
-        'voice_participants' => media_voice_participants($pdo, $sessionId, $viewer, $context),
+        'unavailable_peers' => $excluded,
+        'voice_participants' => array_values(array_filter(
+            media_voice_participants($pdo, $sessionId, $viewer, $context),
+            static fn($person) => !in_array((int)$person['id'], $excluded, true)
+        )),
     ];
 }
 
@@ -374,6 +389,9 @@ if ($action === 'signal') {
             'detail' => $normalized['error'],
             'diagnostics' => $normalized['diagnostics'] ?? [],
         ], 400);
+    }
+    if (in_array($to, media_excluded_peers($pdo, $sessionId, (int)$participant['user_id']), true)) {
+        json_out(['error'=>'Media recipient unavailable.', 'code'=>'VOICE_CONTEXT_RECIPIENT_DENIED'], 403);
     }
     $signalMedia = media_from_signal_data($body);
     if ($signalMedia === 'avatar') {

@@ -13,6 +13,11 @@ $sessionId = resolve_session_id($pdo, $_GET['session_id'] ?? '');
 $participant = auth_participant($pdo, $sessionId, $_GET['join_token'] ?? '');
 require_once __DIR__ . '/../includes/chat_extras.php';
 $viewerId = (int)(current_user()['id'] ?? 0);
+$window = null;
+if (!empty($_SERVER['HTTP_X_CORECHAT_WINDOW']) && $viewerId === (int)$participant['user_id']) {
+    $window = room_window_touch($participant, (string)$_SERVER['HTTP_X_CORECHAT_WINDOW']);
+    if (!empty($window['refresh'])) json_out(['refreshWindow'=>true]);
+}
 session_write_close();
 
 $mode = (string)($_GET['mode'] ?? 'all');
@@ -43,6 +48,8 @@ function heartbeat_presence(PDO $pdo, int $sessionId): array {
 
 $response = [
     'ok' => true,
+    'multipleWindows' => !empty($window['multiple']),
+    'readAlerts' => $window['read'] ?? [],
     'server_time' => gmdate('c'),
 ];
 if ($presenceWriteDeferred) $response['presence_write_deferred'] = true;
