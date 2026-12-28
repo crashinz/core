@@ -23,11 +23,15 @@
 .room-secret-toggle:hover, .room-secret-toggle:focus-visible { color: white; background: #ffffff17; }
 .room-secret-toggle:focus-visible { outline: 2px solid #aba3ff; }
 .room-secret-toggle[aria-pressed=false] .room-secret-slash { display: none; }
-#room-access-form { width: min(440px, 94vw); max-height: 90dvh; box-sizing: border-box; overflow: auto; }
+#room-access-modal { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 10px; }
+#room-access-form { width: min(440px, 100%); max-height: min(100%, 90dvh); box-sizing: border-box; overflow: auto; }
 #room-access-form [hidden], #access-message:empty, #access-hint:empty { display: none; }
 #room-access-form p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 #access-room { font-weight: 700; }
 #room-access-form > :not(:last-child) { margin-bottom: 14px; }
+@media (max-height: 550px) {
+  #room-access-form > :not(:last-child) { margin-bottom: 6px; }
+}
 #room-access-form label:not(.access-option) { display: grid; gap: 6px; }
 #room-access-form select { width: 100%; padding: 10px; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 #room-access-form select option { background: #191c27; color: white; }

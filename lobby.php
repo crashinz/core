@@ -96,7 +96,7 @@ $rooms = $roomsStmt->fetchAll();
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/styles.css?v=20260913-permission-toggles')) ?>">
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/live-website-rooms.css')) ?>">
   <link rel="stylesheet" href="<?= e(app_url('/assets/css/site-backup.css?v=20260924')) ?>">
-  <link rel="stylesheet" href="<?= e(app_url('/assets/css/room-access.css?v=access-2')) ?>">
+  <link rel="stylesheet" href="<?= e(app_url('/assets/css/room-access.css?v=access-3')) ?>">
   <?php if ($canvasAvailable): ?><link rel="stylesheet" href="<?= e(app_url('/extensions/canvas/assets/canvas.css?v=20260828-checklist-r2')) ?>"><?php endif; ?>
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/admin-compact.css?v=20260924-inbox')) ?>">
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/unused-image-cleanup.css?v=20260915')) ?>">
@@ -257,34 +257,7 @@ $rooms = $roomsStmt->fetchAll();
   </div>
 </div>
 <script type="application/json" id="lobby-p2p-policy"><?= json_encode(p2p_transfer_policy($pdo), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-<div class="modal" id="room-access-modal" aria-labelledby="access-title">
-  <form class="modal-box" id="room-access-form" autocomplete="off">
-    <div class="modal-head">
-      <strong id="access-title">Room access</strong>
-      <button class="window-close" id="room-access-close" type="button" aria-label="Close">×</button>
-    </div>
-    <p id="access-room"></p>
-    <p id="access-state" class="minor"></p>
-    <label id="access-mode-row">Password
-      <select id="access-mode">
-        <option value="keep">Keep current password</option>
-        <option value="set">Change password</option>
-        <option value="remove">Remove password</option>
-      </select>
-    </label>
-    <label id="access-password-row">New room password
-      <input id="access-password" type="password" maxlength="72" autocomplete="new-password" required>
-    </label>
-    <label id="access-host-row" class="access-option"><input type="checkbox" id="access-hide-domain"> Hide the domain until visitors enter the password</label>
-    <p id="access-hint" class="minor"></p>
-    <label id="access-remove-row" class="access-option"><input type="checkbox" id="access-remove-guests"> Require current guests to re-enter the password now</label>
-    <p id="access-message" role="alert" class="room-password-error"></p>
-    <div class="room-password-actions">
-      <button class="btn btn-primary" id="access-save" type="submit">Save changes</button>
-      <button class="btn" id="room-access-cancel" type="button">Cancel</button>
-    </div>
-  </form>
-</div>
+<?php require __DIR__ . '/includes/room_access_dialog.php'; ?>
 
 <div class="modal" id="lobby-room-edit-modal">
   <form class="modal-box" id="lobby-room-edit-form" enctype="multipart/form-data">
@@ -1125,8 +1098,8 @@ $rooms = $roomsStmt->fetchAll();
 <script src="<?= e(app_url('/assets/js/settings-registry.js?v=20260924-original-resources')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/core/recent-authentication.js?v=20260916-retry')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/admin-settings-compact.js?v=20260924-inbox')) ?>"></script>
-<script src="<?= e(app_url('/assets/js/room-access.js?v=access-2')) ?>"></script>
-<script src="<?= e(app_url('/assets/js/lobby.js?v=access-2')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/room-access.js?v=access-3')) ?>"></script>
+<script src="<?= e(app_url('/assets/js/lobby.js?v=access-3')) ?>"></script>
 <script type="module" src="<?= e(app_url('/assets/js/site-backup.js?v=20260924')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/unused-image-cleanup.js?v=20260915')) ?>"></script>
 <script src="<?= e(app_url('/assets/js/library-duplicate-review.js?v=20260916-popups')) ?>"></script>

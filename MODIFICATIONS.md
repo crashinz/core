@@ -1,6 +1,6 @@
 ## 2026-12-27 — Room passwords and privacy
 
-Room owners and admins can add, change or remove passwords from the lobby. Changing a password requires it on the next visit. Owners and admins can also ask current guests to enter the new password immediately.
+Room owners and admins can add, change or remove passwords from the lobby or from Room Access directly below Edit Room in chat. Changing a password requires it on the next visit. Owners and admins can also ask current guests to enter the new password immediately.
 
 Protected rooms hide their names and previews until unlocked. Live website rooms can also hide the domain. Added a show-password button when creating, managing or entering a room and improved the Chat Options close button.
 

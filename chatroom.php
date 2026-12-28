@@ -170,6 +170,7 @@ $roomAssetVersion = static function (string $path): string {
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/avatar-library.css?v=20260920-close-center')) ?>">
 <link rel="stylesheet" href="<?= e($roomAssetVersion('/assets/css/popup-behavior.css')) ?>">
 <link rel="stylesheet" href="<?= e($roomAssetVersion('/assets/css/chat-extras.css')) ?>">
+<link rel="stylesheet" href="<?= e($roomAssetVersion('/assets/css/room-access.css')) ?>">
 </head>
 <body data-room-id="<?= e($room['public_id']) ?>" data-app-base="<?= e(app_base_path()) ?>" data-csrf="<?= e($csrfToken) ?>" data-branding-name="<?= e($branding['effective_name']) ?>" data-role-colors-mode="<?= e($roleColors['mode']) ?>" style="<?= e(role_color_css_variables($pdo)) ?>" data-inner-tranquillity-player-relevant="<?= $innerTranquillityPlayer['relevant'] ? 'true' : 'false' ?>" data-inner-tranquillity-player-available="<?= $innerTranquillityPlayer['available'] ? 'true' : 'false' ?>" data-inner-tranquillity-player-reason="<?= e($innerTranquillityPlayer['reason']) ?>" data-runtime-diagnostics-enabled="<?= $runtimeDiagnostics['enabled'] ? 'true' : 'false' ?>" data-runtime-diagnostics-mode="<?= e($runtimeDiagnostics['mode']) ?>" data-runtime-verification-controls="<?= $runtimeDiagnostics['verification_controls'] ? 'true' : 'false' ?>">
 <div class="room-layout">
@@ -1049,9 +1050,11 @@ $roomAssetVersion = static function (string $path): string {
   <button id="tab-manage-relationship" type="button">Manage Relationship</button>
   <button id="tab-unlink" class="danger" type="button">Unlink</button>
 </div>
+<?php if (room_access_can_delete($user, $room)) require __DIR__ . '/includes/room_access_dialog.php'; ?>
 <div id="room-action-menu">
   <button id="live-website-room-make-official" type="button" hidden>Make Live Website Room Official</button>
   <button id="room-action-edit" type="button">Edit Room</button>
+  <?php if (room_access_can_delete($user, $room)): ?><button id="room-action-access" type="button">Room Access</button><?php endif; ?>
   <button id="room-action-refresh-import-text" type="button" hidden>Refresh imported appearance</button>
   <button id="room-action-effects" type="button">Room Effects</button>
   <button id="room-action-clear-history" class="danger" type="button">Clear Room History</button>
@@ -1572,6 +1575,7 @@ $roomAssetVersion = static function (string $path): string {
 <script src="<?= e($roomAssetVersion('/assets/js/core/recent-authentication.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/profile-relationship.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/chat-extras.js')) ?>"></script>
+<script src="<?= e($roomAssetVersion('/assets/js/room-access.js')) ?>"></script>
 <script src="<?= e($roomAssetVersion('/assets/js/room.js')) ?>"></script>
 <?php if ($canvasAvailable): ?><script type="module" src="<?= e($roomAssetVersion('/extensions/canvas/assets/canvas.js')) ?>"></script><?php endif; ?>
 </body>

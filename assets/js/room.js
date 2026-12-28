@@ -11874,6 +11874,23 @@ document.getElementById('room-action-edit')?.addEventListener('click', () => {
   openRoomEditModal();
 });
 
+document.getElementById('room-action-access')?.addEventListener('click', async () => {
+  closeRoomActionMenu();
+  const trigger = document.getElementById('room-action-btn');
+  trigger.focus();
+  try {
+    await window.CoreChatRoomAccess.open({
+      trigger,
+      roomId: cfg.roomPublicId,
+      roomName: cfg.roomName,
+      post: apiPost,
+      onSaved: addSystemMessage
+    });
+  } catch (error) {
+    showWarning(error.message || 'Could not load room access.');
+  }
+});
+
 document.getElementById('room-action-effects')?.addEventListener('click', async () => {
   closeRoomActionMenu();
   try {

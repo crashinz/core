@@ -357,10 +357,6 @@ function applyLobbyRooms(rooms = []) {
   arrangeFavorites();
 }
 
-const accessModal = document.getElementById('room-access-modal');
-const accessForm = document.getElementById('room-access-form');
-const accessField = name => document.getElementById('access-' + name);
-let activeAccess = null;
 function syncRoomAccessButton(card) {
   const remove = card.querySelector('.room-delete-direct');
   const button = card.querySelector('.room-access-open');
@@ -383,86 +379,26 @@ function accessNotice(card, message) {
   }
   notice.textContent = message;
 }
-function updateAccessOptions() {
-  if (!activeAccess) return;
-  const { settings } = activeAccess;
-  const mode = accessField('mode').value;
-  const setting = mode === 'set';
-  const hostOption = settings.live && mode !== 'remove';
-  accessField('mode-row').hidden = !settings.protected;
-  accessField('password-row').hidden = accessField('password').disabled = !setting;
-  accessField('remove-row').hidden = accessField('remove-guests').disabled = !setting;
-  accessField('host-row').hidden = accessField('hide-domain').disabled = !hostOption;
-  if (!setting) {
-    accessField('remove-guests').checked = false;
-    accessField('password').value = '';
-    accessField('password').dispatchEvent(new Event('room-mask'));
-  }
-  accessField('save').disabled = mode === 'keep' && settings.hide_domain === accessField('hide-domain').checked;
-  accessField('hint').textContent = mode === 'remove'
-    ? 'Anyone with room access can enter without a password. The lobby will show the name and preview again.' + (settings.live ? ' The domain will also be visible.' : '')
-    : setting ? 'Guests already here can stay until they leave unless you require them to re-enter now.' : '';
-  accessField('message').textContent = '';
-}
-function closeRoomAccess() {
-  if (accessModal.dataset.popupBusy === 'true') return;
-  activeAccess = null;
-  accessModal.classList.remove('open');
-  accessForm.reset();
-}
 roomGrid?.addEventListener('click', async event => {
   const button = event.target.closest('.room-access-open');
-  if (!button || activeAccess) return;
+  if (!button) return;
   const card = button.closest('.room-card');
-  const room_public_id = card.dataset.roomId;
   button.disabled = true;
   try {
-    const settings = await lobbyApiPost('/api/room_admin.php', {action:'access_read', room_public_id});
-    if (activeAccess || !card.isConnected) return;
     card.querySelector('.access-result')?.remove();
-    activeAccess = {card, room_public_id, settings};
-    accessForm.reset();
-    accessField('room').textContent = card.querySelector('.room-card-name').textContent;
-    accessField('state').textContent = settings.protected ? 'Password protected' : 'No password required';
-    accessField('mode').value = settings.protected ? 'keep' : 'set';
-    accessField('hide-domain').checked = settings.hide_domain;
-    updateAccessOptions();
-    accessModal.classList.add('open');
-    window.CoreChatPopups.markSaved(accessModal);
-    accessField(settings.protected ? 'mode' : 'password').focus();
+    await window.CoreChatRoomAccess.open({
+      trigger: button,
+      roomId: card.dataset.roomId,
+      roomName: card.querySelector('.room-card-name').textContent,
+      post: lobbyApiPost,
+      onSaved(message) {
+        accessNotice(card, message);
+        void pollLobbyRooms();
+      }
+    });
   } catch (error) {
     accessNotice(card, error.message);
   } finally { button.disabled = false; }
-});
-accessField('mode')?.addEventListener('change', updateAccessOptions);
-accessField('hide-domain')?.addEventListener('change', updateAccessOptions);
-document.getElementById('room-access-close')?.addEventListener('click', closeRoomAccess);
-document.getElementById('room-access-cancel')?.addEventListener('click', closeRoomAccess);
-accessForm?.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!activeAccess || accessModal.dataset.popupBusy === 'true') return;
-  const {card, room_public_id, settings} = activeAccess;
-  const mode = accessField('mode').value;
-  const remove_guests = mode === 'set' && accessField('remove-guests').checked;
-  const hide_domain = mode !== 'remove' && settings.live && accessField('hide-domain').checked;
-  accessModal.dataset.popupBusy = 'true';
-  accessField('save').disabled = true;
-  try {
-    if (mode === 'remove' && !await window.CoreChatPopups.confirm(accessField('hint').textContent, {title:'Remove room password?', accept:'Remove password'})) return;
-    if (remove_guests && !await window.CoreChatPopups.confirm('Current guests will leave the room and must enter the new password to return. This can interrupt games.', {title:'End guest visits?', accept:'End visits and save'})) return;
-    await lobbyApiPost('/api/room_admin.php', {action:'access_save', room_public_id, revision:settings.revision, mode, hide_domain, remove_guests,
-      password:mode === 'set' ? accessField('password').value : ''});
-    window.CoreChatPopups.markSaved(accessModal);
-    delete accessModal.dataset.popupBusy;
-    closeRoomAccess();
-    accessNotice(card, mode === 'remove' ? 'Room password removed.' : 'Room access updated.');
-    await pollLobbyRooms();
-  } catch (error) {
-    accessField('message').textContent = error.message;
-  } finally {
-    delete accessModal.dataset.popupBusy;
-    if (activeAccess?.card === card) accessField('save').disabled = false;
-  }
 });
 
 async function pollLobbyRooms() {
