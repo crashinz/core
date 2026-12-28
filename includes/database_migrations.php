@@ -1272,7 +1272,7 @@ function database_migration_validate_bundled_seed_database(string $path, bool $s
     $authority = database_migration_bundled_seed_authority();
     $expectedPath = dirname(__DIR__) . DIRECTORY_SEPARATOR
         . str_replace('/', DIRECTORY_SEPARATOR, $authority['path']);
-    $expectedParent = realpath(dirname($expectedPath));
+    $expectedParent = $source ? realpath(dirname($expectedPath)) : security_private_storage_directory('database');
     $actualParent = realpath(dirname($path));
     $actualPath = realpath($path);
     $expectedSourcePath = realpath($expectedPath);

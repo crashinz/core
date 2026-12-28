@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+const IMPORTANT_MESSAGE_MODERATOR_PERMISSION_SETTING = 'important_messages_allow_moderator';
+const IMPORTANT_MESSAGE_GUIDE_PERMISSION_SETTING = 'important_messages_allow_guide';
+const IMPORTANT_MESSAGE_ROOM_OWNER_PERMISSION_SETTING = 'important_messages_allow_room_owner';
 const CHATSPACE_CONFIG = __DIR__ . '/config.php';
 const CHATSPACE_DEFAULT_SQLITE = __DIR__ . '/../db/chatspace.sqlite';
 const CHATSPACE_LEGACY_SCHEMA_VERSION = '2026-07-19-avatar-visibility-policy';
@@ -44,6 +47,7 @@ function chatspace_application_version(): string {
 require_once __DIR__ . '/auth_rate_limit.php';
 require_once __DIR__ . '/room_access.php';
 require_once __DIR__ . '/security_policy.php';
+require_once __DIR__ . '/sqlite_storage.php';
 if (!defined('CHATSPACE_DB_DRIVER') && is_file(CHATSPACE_CONFIG)) {
     require_once CHATSPACE_CONFIG;
 }
@@ -198,9 +202,9 @@ function db_open_configured_connection(): PDO {
         );
         $pdo->exec("SET time_zone = '+00:00'");
     } else {
-        $sqlitePath = defined('CHATSPACE_SQLITE_PATH') ? CHATSPACE_SQLITE_PATH : CHATSPACE_DEFAULT_SQLITE;
+        $sqlitePath = sqlite_path();
         if (!is_dir(dirname($sqlitePath))) throw new RuntimeException('The configured SQLite directory does not exist.');
-        $pdo = new PDO('sqlite:' . $sqlitePath);
+        $pdo = new PDO('sqlite:' . $sqlitePath, null, null, core_sqlite_open_options());
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec('PRAGMA foreign_keys = ON');
@@ -262,7 +266,7 @@ function db_release_connections(): void {
 }
 
 function sqlite_path(): string {
-    return defined('CHATSPACE_SQLITE_PATH') ? CHATSPACE_SQLITE_PATH : CHATSPACE_DEFAULT_SQLITE;
+    return chatspace_configured() && db_driver() === 'sqlite' ? core_sqlite_location()[0] : CHATSPACE_DEFAULT_SQLITE;
 }
 
 function db_concat(PDO $pdo, array $parts): string {
@@ -2166,6 +2170,7 @@ function csrf_input(): string {
 if (!chatspace_canonical_metadata_bootstrap_enabled()) {
     require_once __DIR__ . '/site_backup.php';
     try {
+        core_sqlite_prepare();
         core_storage_finish_move();
         site_backup_runtime_guard();
     } catch (Throwable $error) {
@@ -7847,10 +7852,6 @@ function author_context_for_participant(PDO $pdo, int $sessionId, array $partici
         'is_installation_owner' => moderation_identity_is_owner($pdo, (int)($participant['user_id'] ?? 0)),
     ];
 }
-
-const IMPORTANT_MESSAGE_MODERATOR_PERMISSION_SETTING = 'important_messages_allow_moderator';
-const IMPORTANT_MESSAGE_GUIDE_PERMISSION_SETTING = 'important_messages_allow_guide';
-const IMPORTANT_MESSAGE_ROOM_OWNER_PERMISSION_SETTING = 'important_messages_allow_room_owner';
 
 function important_message_role_permissions(PDO $pdo): array {
     return [

@@ -1,3 +1,7 @@
+## Private SQLite storage
+
+New SQLite installations store live data outside the web root. Existing Setup databases move there automatically on first use with a verified private backup. Setup, chat and restore share the same database location.
+
 ## Color Rush
 
 Color Rush appears in the game menu, Practice, recordings and Game Review. The game keeps its numeric room key. Finish existing four-color card games before updating and use the matching Game Review pack. Earlier snapshots remain in their original storage folder.

@@ -1101,7 +1101,8 @@ function backup_sqlite_prebootstrap_activate(?string $presentedToken = null): ?a
     $activationPath = (string)$record['activation_path'];
     $oldPath = (string)$record['old_path'];
     $databaseDirectory = realpath(dirname($databasePath));
-    $configuredPath = defined('CHATSPACE_SQLITE_PATH') ? (string)CHATSPACE_SQLITE_PATH : '';
+    require_once __DIR__ . '/sqlite_storage.php';
+    $configuredPath = core_sqlite_activation_path();
     $configuredDirectory = $configuredPath !== '' ? realpath(dirname($configuredPath)) : false;
     $publicId = (string)$record['public_id'];
     if ($databaseDirectory === false

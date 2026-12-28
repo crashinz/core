@@ -44,7 +44,7 @@ function setup_direct_pdo(): PDO {
         $pass = defined('CHATSPACE_DB_PASS') ? CHATSPACE_DB_PASS : '';
         return new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     }
-    $pdo = new PDO('sqlite:' . sqlite_path());
+    $pdo = new PDO('sqlite:' . sqlite_path(), null, null, core_sqlite_open_options());
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     return $pdo;
@@ -76,7 +76,7 @@ function setup_requirements(): array {
         'zip' => ['label' => 'Zip backups/packages', 'ok' => extension_loaded('zip'), 'required' => false],
         'uploads' => ['label' => 'Writable uploads directory', 'ok' => is_writable(__DIR__ . '/assets/uploads') || is_writable(__DIR__ . '/assets'), 'required' => true],
         'includes' => ['label' => 'Writable includes directory', 'ok' => is_writable(__DIR__ . '/includes'), 'required' => true],
-        'dbdir' => ['label' => 'Writable db directory', 'ok' => is_writable(__DIR__ . '/db'), 'required' => true],
+        'dbdir' => ['label' => 'Writable private database directory', 'ok' => is_writable(security_private_storage_directory('database')), 'required' => true],
     ];
 }
 
@@ -250,20 +250,17 @@ function setup_config_cleanup_partial_files(): void {
 }
 
 function setup_attempt_database_path(string $basename): string {
-    if (preg_match(
-        '/^chatspace-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.sqlite$/i',
-        $basename
-    ) !== 1) {
+    if (!core_sqlite_managed_name($basename)) {
         throw new CoreMigrationException(
             'SQLite Setup attempt metadata contains an invalid database identity.',
             'SETUP_SQLITE_ATTEMPT_PATH_INVALID',
             409
         );
     }
-    $directory = realpath(__DIR__ . '/db');
-    if ($directory === false || !is_dir($directory) || is_link(__DIR__ . '/db')) {
+    $directory = security_private_storage_directory('database');
+    if (!is_writable($directory) || file_exists(__DIR__ . '/db/' . $basename) || is_link(__DIR__ . '/db/' . $basename)) {
         throw new CoreMigrationException(
-            'SQLite Setup requires a safe writable db directory.',
+            'SQLite Setup requires a writable private directory and no conflicting legacy file.',
             'SETUP_SQLITE_DB_DIRECTORY_UNSAFE',
             503
         );
@@ -471,9 +468,7 @@ function setup_attempt_reconcile_locked(): array {
     if ($record === null) return ['status' => 'none'];
     $path = (string)$record['database_path'];
     if (chatspace_configured()) {
-        $configuredPath = defined('CHATSPACE_SQLITE_PATH')
-            ? realpath((string)CHATSPACE_SQLITE_PATH)
-            : false;
+        $configuredPath = db_driver() === 'sqlite' ? realpath(sqlite_path()) : false;
         $attemptPath = realpath($path);
         if (db_driver() !== 'sqlite'
             || $configuredPath === false
@@ -562,11 +557,11 @@ function setup_config_content(array $cfg): string {
         $lines[] = "const CHATSPACE_DB_PASS = " . var_export($cfg['pass'], true) . ";";
     } else {
         $sqlitePath = realpath($cfg['sqlite_path'] ?? '') ?: (string)($cfg['sqlite_path'] ?? '');
-        $dbDir = realpath(__DIR__ . '/db') ?: (__DIR__ . '/db');
-        if ($sqlitePath === '' || !str_starts_with($sqlitePath, $dbDir . DIRECTORY_SEPARATOR)) {
-            throw new RuntimeException('SQLite database path must stay inside the db directory.');
+        $expected = setup_attempt_database_path(basename($sqlitePath));
+        if ($sqlitePath !== $expected) {
+            throw new RuntimeException('SQLite must stay in the private database directory.');
         }
-        $lines[] = "const CHATSPACE_SQLITE_PATH = __DIR__ . '/../db/" . basename($sqlitePath) . "';";
+        $lines[] = "const CHATSPACE_SQLITE_FILENAME = '" . basename($sqlitePath) . "';";
     }
     return implode("\n", $lines) . "\n";
 }
@@ -768,7 +763,7 @@ if (!$setupReconciliationBlocked && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_
         try {
             if ($driver === 'sqlite') {
                 if (!extension_loaded('pdo_sqlite')) throw new RuntimeException('PDO SQLite is required for SQLite installs.');
-                if (!is_writable(__DIR__ . '/includes') || !is_writable(__DIR__ . '/db')) throw new RuntimeException('includes/ and db/ must be writable.');
+                if (!is_writable(__DIR__ . '/includes') || !is_writable(security_private_storage_directory('database'))) throw new RuntimeException('The configuration and private database directories must be writable.');
                 setup_sqlite_install();
                 redirect_to('/setup.php');
             }

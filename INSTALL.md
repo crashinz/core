@@ -8,7 +8,7 @@ ChatSpace Community Edition is designed for ordinary PHP hosting. If a host can 
 - Apache, NGINX, LiteSpeed, or another web server capable of serving PHP
 - SQLite through PDO SQLite, recommended
 - Optional MySQL 5.7+ or MariaDB 10.3+ through PDO MySQL
-- Writable `includes/`, `db/`, and `assets/uploads/` directories
+- Writable `includes/`, private storage and `assets/uploads/` directories
 
 ## Required PHP Extensions
 
@@ -58,6 +58,14 @@ ChatSpace Community Edition is designed for ordinary PHP hosting. If a host can 
 ## Private storage
 
 For a site installed in `/home/ACCOUNT/public_html/core` or directly in `/home/ACCOUNT/public_html`, the default is **`/home/ACCOUNT/chatspace-private`**. The two folders `public_html` and `chatspace-private` belong side by side. PHP needs permission to create and access the private folder. Keep it outside all served directories, aliases and other domains.
+
+### SQLite database
+
+Setup creates the live file in `chatspace-private/database/chatspace-<uuid>.sqlite`. Keep the supplied `db/chatspace.sqlite` starter and `db/.htaccess` in the application. The starter has no user accounts.
+
+On upgrade, take the site out of traffic, close other SQLite connections, finish any pending restores or updates and back up the database, configuration and private folder first. Leave the existing live file in place. Upload the matching release including its manifest. Open chat once. The first request verifies the configured Setup database under `db/`, makes a verified safety copy in `chatspace-private/database-backups/` and moves the live file to the private database folder on the same filesystem. Allow space for one extra database copy. Keep the original `includes/config.php` and the private folder including hidden files and move records. An older configuration can still mention `db/` because CoreChat resolves that name to the private copy.
+
+Confirm sign-in and existing rooms, check that the live file has left `db/`, then reopen traffic. If startup stops, keep both folders intact, including SQLite journal files. Resolve locks, disk space or permission problems and reload. Conflicting files require owner review. Never upload a second live copy or revert code alone. Restore matching files and database together under maintenance if rolling back. Independently configured external databases and MySQL/MariaDB stay in place.
 
 **Upgrading an existing site with private files under the website**
 
