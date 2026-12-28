@@ -1,3 +1,13 @@
+## 2026-12-28 — Room connections, file transfers and Desktop 0.1.16
+
+- Leaving one window keeps your avatar in a room that you still have open elsewhere. Switching rooms releases old links, and browser history respects your current game selection.
+- Linked avatars stay together when resizing. Compact chat windows keep the message box and conversation tabs accessible.
+- Blocking stops live audio, video and direct transfers. The send menu follows changes to your file permissions.
+- Interrupted direct transfers can resume from saved progress. If needed, choose the original file again. Switching to a device without the saved data shows how to restart.
+- Message alerts coordinate across open windows. Desktop clears banners automatically and tracks unread alerts separately for each Link conversation.
+
+[Chat changes `1cfc75ae`](https://github.com/crashinz/core/commit/1cfc75aea30914e2dfc9b4316e49065e7df72606) · [Desktop download and illustrated guide](README.md#corechat-desktop)
+
 ## Pool shot control
 
 Soft shots have a smoother power response. Backspin on lighter strokes lets the cue ball travel farther before stopping. Both side pockets now line up with their cushion openings and have matching jaw angles.

@@ -78,7 +78,7 @@ Select either screenshot to enlarge it. Both show a sample room with fictional a
 
 [**Catie Clark**](https://github.com/catiexlyra), one of the original ChatSpace developers, came up with the entire idea for CoreChat Desktop. She also proposed 3D avatar appearance and tilt, weather and location.
 
-[Download CoreChat Desktop 0.1.14 for Windows x64](https://github.com/crashinz/core/releases/download/desktop-portable-v0.1.14/CoreChat-Desktop-Portable-v0.1.14.zip) · [Release notes](https://github.com/crashinz/core/releases/tag/desktop-portable-v0.1.14)
+[Download CoreChat Desktop 0.1.16 for Windows x64](https://github.com/crashinz/core/releases/download/desktop-portable-v0.1.16/CoreChat-Desktop-Portable-v0.1.16.zip) · [Release notes](https://github.com/crashinz/core/releases/tag/desktop-portable-v0.1.16)
 
 ### 1. Extract the ZIP and add your community
 
